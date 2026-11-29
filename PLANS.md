@@ -389,3 +389,10 @@ Agreed design, to be built into the research-by-sector overhaul (not onto the cu
 - Popup the first time your travellers reach a far people, or far travellers reach you.
 - Bell Beaker chapter: about 2800 BCE the Bell Beaker people arise on the Tagus with copper; they spread to southern Gaul (2600), Brittany and the Rhine (2500) and Britain (2450); in Britain they become the Wessex culture with bronze (2200).
 - Cost: each people looks at its routes about every 4 years (at 4× the chance). Phone turns at 3600 BCE went from about 280 to about 380 ms at 4× slowdown.
+
+## Decisions on what's next
+
+- No scripted history after the Bronze Age: after about 1000 BCE the world's story should unfold uniquely in each game. The heirs' chapters stop at the Bronze Age collapse.
+- Start dates for players (begin in a later year): maybe later, not now.
+- Phone speed: later, once the first pre-Bronze-Age stretch is complete, together with a small loading indicator to hide the wait between turns.
+- Next: research by sector (design under discussion).
