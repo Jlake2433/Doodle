@@ -1077,6 +1077,12 @@ function newNation(name, color, ri, ai, pers, culture, at) {
   if (ri >= 0) { const s = addSettlement(id, ri, START_POP, null, name, 0, false, at); n.cap = s.id; }
   return n;
 }
+/* how crowded each land was around 3600 BCE, against an even spread: the early farming lands of Europe, the Nile, India and China held far more peoples;
+   the cold north and the deserts far fewer */
+const SEED_FARM = new Set(["Portugal", "Castile", "Aragon", "Aquitaine", "Northern Gaul", "Provence", "England", "Ireland", "Low Countries", "Rhineland", "North Germany", "Alps", "Northern Italy", "Southern Italy",
+  "Denmark", "Poland", "Bohemia", "Hungary", "Western Balkans", "Wallachia", "Greece", "Thrace", "Ukraine", "Anatolia", "Levant", "Lower Egypt", "Indus", "Punjab", "North China Plain", "Loess Plateau", "Jiangnan"]);
+const SEED_HOT = new Set(["Anatolia", "Levant", "Lower Egypt", "Indus", "Punjab", "North China Plain", "Loess Plateau", "Jiangnan"]); /* already crowded: big, rich lands */
+function seedDense(reg) { if (SEED_FARM.has(reg.n)) return SEED_HOT.has(reg.n) ? 1.6 : 2.5; return (Math.abs(reg.lat) > 55 ? .5 : 1) * (reg.t === "desert" || reg.t === "tundra" ? .6 : 1); }
 function newGame(opts) {
   reachCache.clear(); resetCells();
   G = { v: 2, turn: 1, tt: 0, month: 0, year: -3600, player: 0, nations: [], regions: [], sets: [], sid: 1, sv: 0, bld: {}, cons: {}, dip: {}, news: [], diff: opts.diff, over: false, nextEvent: 4, lastReport: [] };
@@ -1106,14 +1112,22 @@ function newGame(opts) {
   { const pts = G.sets.map(s => [s.x, s.y]), cell = 6, occ = new Map(), key = (x, y) => (x / cell | 0) + "," + (y / cell | 0);
     for (const q of pts) (occ.get(key(q[0], q[1])) || occ.set(key(q[0], q[1]), []).get(key(q[0], q[1]))).push(q);
     const near = (x, y) => { const gx = x / cell | 0, gy = y / cell | 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of occ.get((gx + i) + "," + (gy + j)) || []) if (Math.hypot(q[0] - x, q[1] - y) < TRIBE_GAP) return true; return false; };
-    for (let tries = 0; tries < TRIBES * 400 && G.nations.length < TRIBES; tries++) {
+    for (let tries = 0; tries < TRIBES * 400 && G.nations.length < TRIBES - 260; tries++) { /* room is kept for the farming lands' extra peoples below */
       const x = rnd() * W.w, y = rnd() * W.h;
       const reg = W.regions.find(S => x > S.bb[0] && x < S.bb[2] && y > S.bb[1] && y < S.bb[3] && sampler.isPointInPath(S.path, x, y, "evenodd"));
       if (!reg) continue;
-      const f = TER[reg.t].food / 1.5; if (rnd() > f * f) continue;
+      const f = TER[reg.t].food / 1.5; if (rnd() > f * f * Math.min(1, seedDense(reg))) continue;
       if (near(x, y) || ancZones.some(([ax, ay, aR]) => Math.hypot(ax - x, ay - y) < aR + 3)) continue;
       addTribe(reg.i, { x, y }); const q = [x, y]; (occ.get(key(x, y)) || occ.set(key(x, y), []).get(key(x, y))).push(q);
     }
+    /* the early farming lands were far more crowded than the forests and steppes: fill them up to their share */
+    const cnt = new Map(); for (const s of G.sets) cnt.set(s.r, (cnt.get(s.r) || 0) + 1);
+    for (const reg of W.regions) { const w = seedDense(reg); if (w <= 1) continue;
+      const want = Math.round((cnt.get(reg.i) || 0) * (w - 1) + reg.a * (w - 1) / 1500); let made = 0; /* the boost, and a few more where chance left a land nearly empty */
+      for (let tries = 0; tries < want * 60 && made < want; tries++) { const x = reg.bb[0] + rnd() * (reg.bb[2] - reg.bb[0]), y = reg.bb[1] + rnd() * (reg.bb[3] - reg.bb[1]);
+        if (!sampler.isPointInPath(reg.path, x, y, "evenodd") || near(x, y) || ancZones.some(([ax, ay, aR]) => Math.hypot(ax - x, ay - y) < aR + 3)) continue;
+        const f = TER[reg.t].food / 1.5; if (rnd() > f * f) continue;
+        addTribe(reg.i, { x, y }); made++; const q = [x, y]; (occ.get(key(x, y)) || occ.set(key(x, y), []).get(key(x, y))).push(q); } }
   }
   for (const x of G.sets) { const k = plotAt(x.x, x.y); for (const j of [k, ...plotNbrs(k)]) if (plotOwner(j) < 0 && plotLand(j)) setPlot(j, x.o); } /* each first village owns its home range */
   for (const n of G.nations) if (n.ai && !scripted(n)) { n.simple = true; n.L = .98; } /* peoples start simple; those around you switch to full detail on the first turn */
