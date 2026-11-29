@@ -193,6 +193,170 @@ const HEALTH = { drains: { urban: .6 }, physicians: { d: .97 }, hippocratic: { d
 const healthOf = n => turnCache("hm" + n.id, () => { const r = { d: 1, urban: 1, epi: 1, spread: 1, pox: 1 }; for (const k in HEALTH) if (has(n, k)) for (const f in HEALTH[k]) r[f] *= HEALTH[k][f]; return r; });
 const TECH = Object.fromEntries(TECHS.map(t => [t.id, t]));
 TECHS.forEach(t => { const k = TECHS.filter(x => x.era === t.era).indexOf(t); t.cost = Math.round(TECH_BASE[t.era] * (1 + 0.1 * k)); });
+// ================= RESEARCH BY SECTOR =================
+// From the Bronze Age, research happens in sectors at once: you split your scholars between them. Each sector works on one
+// discovery at a time. Today's technologies are milestone discoveries (★) inside their sector. Kinds: C common (can be picked up
+// from neighbours), L learned (cheaper when neighbours know it), G guarded (no help from anyone). Layered discoveries have levels.
+const RSECS = {
+  farm:   { name: "Farming & Land", icon: "🌾" }, herd: { name: "Herding", icon: "🐑" }, craft: { name: "Crafts & Industry", icon: "⚒️" },
+  war:    { name: "Warfare", icon: "⚔️" }, build: { name: "Building & Defence", icon: "🧱" }, trade: { name: "Trade & Travel", icon: "🧭" },
+  know:   { name: "Knowledge & Sciences", icon: "📚" }, faith: { name: "Faith & Ideas", icon: "🕯️" }, health: { name: "Health", icon: "🩺" },
+  gov:    { name: "Governance", icon: "📜" }, energy: { name: "Energy", icon: "⚡" }, space: { name: "Space", icon: "🚀" } };
+const KIND_W = { C: "Common", L: "Learned", G: "Guarded" };
+const KIND_D = { C: "Everyday know-how: your people can pick it up from neighbours who have it.", L: "Needs teachers and practice: cheaper when neighbours already know it.", G: "Closely kept: no help from neighbours." };
+const DISCS = [];
+/* d(id, sector, kind, name or [level names], requirements, description or [per level], extra) */
+const dsc = (id, sec, kind, nm, req, d, x) => DISCS.push(Object.assign({ id, sec, kind, era: 1, names: Array.isArray(nm) ? nm : [nm], req: req ? req.split(" ") : [], ds: Array.isArray(d) ? d : [d] }, x || {}));
+// --- Bronze Age ---
+dsc("plough", "farm", "C", "Ox-drawn plough", "husbandry", "Oxen pull a plough through heavy soil: one family farms far more land.");
+dsc("granaries", "farm", "C", "Granaries", "pottery", "Grain kept dry and safe from vermin: failed harvests and famines kill fewer, and surplus can be sold.");
+dsc("irrigation", "farm", "L", ["Irrigation ditches", "Great canals"], "", ["Water led from rivers to fields: big harvests on river and dry land, and fewer failures in droughts. Ditches need upkeep.", "Canals carry water far from the river: whole dry plains bloom, but they need many hands to keep."]);
+dsc("orchards", "farm", "C", "Orchards & vines", "", "Fruit trees and grapevines: fruit to eat and sell, and wine where vines grow.");
+dsc("olives", "farm", "C", "Olive presses", "", "Oil for food, lamps and trade, where olives grow.");
+dsc("flax", "farm", "C", "Flax & linen", "weaving", "Linen cloth: cooler, cleaner clothing and a good to trade.");
+dsc("bees", "farm", "C", "Beekeeping", "", "Hives give honey, wax and mead.");
+dsc("fallow", "farm", "C", "Fallow & manure", "", "Fields rested and dunged: crowded farmland keeps its yields.");
+dsc("seeds", "farm", "C", ["Seed selection", "Improved strains"], "", ["The best seed is kept for sowing: yields slowly rise.", "Hardier, heavier-eared strains: better harvests in poor years."]);
+dsc("terraces", "farm", "L", "Terraces", "masonry", "Hillsides walled into steps: mountains and hills can be farmed.");
+dsc("survey", "farm", "L", "Land survey", "geometry", "Fields measured and recorded: fewer quarrels over boundaries, and land can be taxed.");
+dsc("dairy", "herd", "C", "Milk & cheese", "husbandry", "Herds feed people without being slaughtered; cheese keeps through lean times and can be sold.");
+dsc("wool", "herd", "C", "Wool sheep", "husbandry", "Sheep bred for fleece: warm clothing, and wool cloth to sell.");
+dsc("donkeys", "herd", "C", "Pack donkeys", "husbandry", "Donkeys carry loads over rough paths: goods move overland more cheaply and builders haul faster.");
+dsc("transhum", "herd", "C", "Seasonal pastures", "husbandry", "Herds move between summer and winter grazing: mountain and steppe land feeds more.");
+dsc("breeding", "herd", "L", ["Selective breeding", "Bred herds"], "husbandry", ["The best animals are bred: herds grow faster.", "Breeds kept for milk, wool or strength: herds give far more."]);
+dsc("horses", "herd", "L", "Horse taming", "husbandry", "Riders: scouts see further and word travels faster, so far villages are easier to run. Raids by riders strike harder, both ways.");
+dsc("tanning", "herd", "C", "Leather tanning", "", "Hides made into lasting leather: gear, shields, shoes and a good to trade.");
+dsc("vet", "herd", "L", "Animal healing", "husbandry", "Sick animals tended: fewer herds lost, and fewer animal sicknesses passed to people.");
+dsc("charcoal", "craft", "C", "Charcoal burning", "", "Wood burned slowly into charcoal: hot fires for kilns and furnaces, so smelting costs less. Forests thin around the works.");
+dsc("potwheel", "craft", "L", "Potter's wheel", "pottery", "Pots thrown fast and even: storage and goods cost less.");
+dsc("shafts", "craft", "L", ["Mine shafts", "Deep mines"], "mining", ["Shafts dug after ore: copper and tin mines yield more, though more miners die.", "Deep galleries, drained and propped: far more ore, at real risk."]);
+dsc("bronze", "craft", "G", "Bronze Working", "", "Copper hardened with tin: tools and weapons that hold an edge. Armies need copper.", { tech: "bronze", metal: true, ms: true });
+dsc("tin", "craft", "L", "Tin trade", "bronze", "Tin brought from far-off mines: bronze can be made where there's only copper.");
+dsc("lostwax", "craft", "L", "Lost-wax casting", "bronze", "Fine bronze cast in wax moulds: prized goods that sell abroad and raise your craftsmen's name.");
+dsc("faience", "craft", "L", "Faience & beads", "", "Glazed beads and charms: luxury goods for trade.");
+dsc("glass", "craft", "G", "Glassmaking", "faience", "Glass vessels and beads: rare, prized luxury goods.");
+dsc("dyes", "craft", "L", "Dyes & purple", "weaving", "Cloth dyed in lasting colours, purple above all: worth far more.");
+dsc("workshops", "craft", "L", ["Specialist workshops", "Workshop quarters"], "", ["Full-time craftsmen: more materials made, and craftsmen begin to matter in politics.", "Whole streets of workshops: more still, and the craftsmen organise."]);
+dsc("joinery", "craft", "C", "Carpentry & joinery", "", "Fitted timber: better boats, carts and roofs.");
+dsc("levies", "war", "L", "Organised levies", "", "Lists of who must serve, and captains to call them: your Conscription law raises its full number.");
+dsc("bronzearms", "war", "G", ["Bronze weapons", "Bronze swords"], "bronze", ["Bronze spearheads, axes and daggers: warriors hit harder, but need copper and tin.", "Long bronze blades: deadlier still in close fighting."]);
+dsc("armour", "war", "G", "Shields & armour", "bronze", "Bronze-faced shields, helmets and scale: fewer warriors die in battle.");
+dsc("drill", "war", "L", ["Drill & formations", "Disciplined ranks"], "levies", ["Warriors trained to fight together: more strength in battle.", "Ranks that hold under attack: much harder to break."]);
+dsc("chariots", "war", "G", "Chariots", "wheel horses", "Fast two-wheeled war carts: powerful on plains and steppe, of little use in mountains and forest.");
+dsc("compbow", "war", "G", "Composite bow", "", "Bows of wood, horn and sinew: archers outrange others.");
+dsc("camps", "war", "L", "Fortified camps", "", "Armies dig in each night: they hold their ground when fighting far from home.");
+dsc("siege", "war", "L", "Siege ramps", "", "Earth ramps and rams: walled towns can be taken.");
+dsc("signals", "war", "L", "Scouts & signals", "", "Watchers and fire signals: enemy moves are seen sooner, and surprise attacks fail more often.");
+dsc("guard", "war", "G", "Standing guard", "levies", "A paid core of warriors who never go home to the harvest.");
+dsc("mudbrick", "build", "C", "Mudbrick", "", "Sun-dried bricks: cheap, quick houses where wood is scarce.");
+dsc("masonry", "build", "L", "Masonry", "", "Dressed stone: lasting buildings, and towns can grow into cities.", { tech: "masonry", ms: true });
+dsc("walls", "build", "L", ["City walls", "Great walls"], "masonry", ["Stone walls around towns: sieges and raids are much harder.", "Towers, gates and double walls: a city that can hold for months."]);
+dsc("borderwatch", "build", "L", "Border watch", "", "Posts on paths, passes and fords: raiders are spotted early, and your Migration and Outsiders laws hold.");
+dsc("bridges", "build", "L", "Bridges", "joinery", "Rivers stop blocking trade and armies.");
+dsc("monuments", "build", "L", ["Monuments", "Great monuments"], "masonry", ["Tombs, towers and stelae: pride for commoners and elders, and visitors bring trade.", "Works the whole world talks of: great pride, and travellers come from afar."]);
+dsc("vaults", "build", "L", "Corbelled vaults", "masonry", "Stone roofs over wider rooms: bigger halls and storehouses.");
+dsc("streets", "build", "L", "Paved streets", "masonry", "Towns cleaner and easier to move through: fewer sicknesses, quicker trade.");
+dsc("cisterns", "build", "L", "Lined cisterns", "", "Plastered tanks that hold water through dry spells and sieges.");
+dsc("wheel", "trade", "C", "The Wheel", "", "Carts and wagons: heavy loads move overland, and roads become worth building.", { tech: "wheel", ms: true });
+dsc("sailing", "trade", "C", "Sailing", "boats", "Sails: boats carry more, further, and can cross short seas.", { tech: "sailing", ms: true });
+dsc("markets", "trade", "C", "Markets", "", "A set place and day to swap: goods are cheaper.");
+dsc("weights", "trade", "L", "Weights & measures", "tallies", "Agreed weights and measures: fairer dealing, more trade income, fewer quarrels with partners.");
+dsc("seals", "trade", "L", "Seals & tokens", "", "Owners' marks on goods and jars: less cheating, more trust in trade.");
+dsc("caravans", "trade", "L", "Caravans", "donkeys", "Long trains of pack animals: trade partners further away.");
+dsc("harbours", "trade", "L", "Harbours", "sailing", "Quays and moles where ships load and shelter: more sea trade.");
+dsc("roads", "trade", "L", ["Roads", "Royal roads"], "wheel", ["Cleared, firmed roads: goods, armies and messengers move faster overland.", "Long paved roads with stations: the whole land is joined."]);
+dsc("inns", "trade", "C", "Inns & waystations", "", "Travellers can stay the night: travel routes carry further.");
+dsc("credit", "trade", "L", "Credit & loans", "tallies", "Merchants lend and borrow: trade grows faster, though debts can ruin families.");
+dsc("starnav", "trade", "L", "Steering by the stars", "startables sailing", "Sailors cross wider seas by night.");
+dsc("tallies", "know", "L", "Tallies & tokens", "counting", "Stores and debts counted with tokens: taxes are collected better.");
+dsc("writing", "know", "L", "Writing", "tallies", "Words kept in signs: records, letters and laws.", { tech: "writing", ms: true });
+dsc("arith", "know", "L", ["Arithmetic", "Advanced arithmetic"], "tallies", ["Reckoning with numbers: stores, wages and trade worked out.", "Fractions, tables and interest: bigger sums worked out right."]);
+dsc("geometry", "know", "L", ["Basic geometry", "Advanced geometry"], "arith", ["Lines, areas and angles: fields measured, buildings planned.", "Volumes, slopes and proofs by figure: great works designed."]);
+dsc("reckoning", "know", "L", "Calendar", "calendar", "Months and years reckoned: sowing at the right time, so fewer failed harvests.");
+dsc("startables", "know", "L", ["Star tables", "Sky lore"], "reckoning", ["Risings and settings recorded: better calendars and omens.", "The motions of moon and planets foretold."]);
+dsc("maps", "know", "L", "Maps", "", "The way to far places drawn and kept: your travellers find far peoples more readily.");
+dsc("scribal", "know", "L", ["Scribal schools", "Houses of learning"], "writing", ["Trained scribes: officials to run more settlements, and scholars trained faster.", "Schools that keep and copy texts: knowledge grows faster."]);
+dsc("libraries", "know", "L", "Archives", "writing", "Records kept: research goes a little faster, and less is lost in wars.");
+dsc("medtexts", "know", "L", "Medical texts", "writing", "Remedies and cases written down: physicians work better.");
+dsc("wisdom", "know", "L", "Wisdom literature", "writing", "Proverbs and teachings: a steadier people, and the roots of philosophy.");
+dsc("natlore", "know", "L", ["Natural lore", "Lists of nature"], "", ["Plants, animals and stones named and sorted: dyes, medicines and ores found more easily.", "Long catalogues of nature: much more found."]);
+dsc("epics", "faith", "C", "Epic songs", "stories", "Songs of heroes and founders: a shared story, so newcomers take up your ways sooner.");
+dsc("oracles", "faith", "C", "Oracles", "mysticism", "The gods consulted before great decisions: people trust their rulers more.");
+dsc("temples", "faith", "L", ["Temples & priests", "Temple estates"], "mysticism", ["Organised faith: temple stores against famine, and the elders gain weight.", "Temples own fields and workshops: rich, and powerful in politics."]);
+dsc("lawcodes", "faith", "L", ["Law codes", "Written law"], "tribal", ["Laws known to all: disputes settled by law, steadier, and laws obeyed better. Opens Rule of law.", "Laws carved in stone for all to read: obeyed better still."]);
+dsc("monarchy", "faith", "L", "Monarchy", "tribal", "One ruler, and a ruling house: kingship.", { tech: "monarchy", ms: true });
+dsc("godking", "faith", "L", "Divine kingship", "monarchy", "The king is chosen by the gods, or is one: his rule is hard to challenge. Opens god-king rule.");
+dsc("assemblies", "faith", "L", "Assemblies", "tribal", "Free men meet to decide: opens Council government.");
+dsc("festivals", "faith", "C", "Festivals", "", "Shared feasts and processions: happier people, and newcomers welcomed.");
+dsc("afterlife", "faith", "C", "Afterlife beliefs", "burial", "Tombs and offerings for the next life: pride, and the elders' word weighs more.");
+dsc("bonesetting", "health", "C", "Bone-setting", "herbs", "Splints and setting: fewer die from accidents.");
+dsc("woundcare", "health", "L", "Wound care", "herbs", "Wounds cleaned, stitched and bound: fewer warriors die after battle.");
+dsc("physicians", "health", "L", "Physicians", "herbs", "Healers who do nothing else: fewer die of illness.", { tech: "physicians", ms: true });
+dsc("drains", "health", "L", "Drains & sanitation", "", "Waste carried away from homes: fewer stomach sicknesses in towns.", { tech: "drains", ms: true });
+dsc("pharmacy", "health", "L", "Prepared remedies", "medtexts", "Remedies made up and kept: fewer die of illness.");
+dsc("wells", "health", "C", "Clean wells", "", "Wells lined and covered: fewer stomach illnesses.");
+dsc("isolation", "health", "C", "Keeping the sick apart", "", "The sick are kept apart: outbreaks spread less within settlements.");
+dsc("tribute", "gov", "L", "Tribute in kind", "", "Far villages pay in grain, cloth and animals: taxes reach the edges of your lands.");
+dsc("stores", "gov", "L", "Royal stores", "granaries", "The ruler's storehouses feed the hungry in famines. Opens State granaries.");
+dsc("census", "gov", "L", "Census", "tallies", "You know who lives where: taxes and levies collected in full, and Migration laws hold.");
+dsc("relays", "gov", "L", "Messengers & relays", "", "Runners and riders carry orders: far villages are easier to run.");
+dsc("courts", "gov", "L", "Courts & judges", "lawcodes", "Judges hear disputes: laws enforced, and less crime among your own people.");
+dsc("envoys", "gov", "L", "Envoys", "", "Trusted messengers to other peoples: treaties hold better, and relations improve.");
+dsc("taxmen", "gov", "L", "Tax collectors", "census", "Officials who collect what's owed: your Taxes law enforced. Opens land and head taxes.");
+dsc("provinces", "gov", "L", "Provinces & governors", "relays", "Lands grouped under governors: many more settlements can be run.");
+dsc("alliances", "gov", "L", "Treaties of alliance", "envoys", "Sworn alliances with peoples beyond your borders.");
+dsc("marriages", "gov", "C", "Royal marriages", "", "Ruling families bound by marriage: peace lasts longer.");
+// --- later ages: for now, each technology is a milestone in its sector; the smaller steps are written out age by age ---
+const TECH_SEC = { iron: "craft", currency: "trade", philosophy: "know", construction: "build", mathematics: "know", republic: "gov", hippocratic: "health", baths: "health",
+  feudalism: "gov", theology: "faith", guilds: "craft", astronomy: "know", chivalry: "war", hospitals: "health", quarantine: "health",
+  navigation: "trade", printing: "know", gunpowder: "war", banking: "trade", absolutism: "gov", enlightenment: "faith", anatomy: "health", inoculation: "health",
+  steam: "energy", railroad: "trade", democracy: "gov", medicine: "health", electricity: "energy", rifling: "war", vaccination: "health", germtheory: "health", antisepsis: "health",
+  combustion: "energy", flight: "trade", massmedia: "faith", ideology: "gov", fission: "energy", antibiotics: "health", massvax: "health",
+  computers: "know", internet: "trade", robotics: "craft", globalization: "trade", rocketry: "space", mars: "space", modernmed: "health" };
+const TECH_GUARD = new Set(["iron", "chivalry", "gunpowder", "rifling", "steam", "combustion", "flight", "fission", "rocketry", "computers", "robotics", "mars"]);
+for (const t of TECHS) if (t.era >= 2 && TECH_SEC[t.id] && !DISCS.some(d => d.id === t.id)) DISCS.push({ id: t.id, sec: TECH_SEC[t.id], kind: TECH_GUARD.has(t.id) ? "G" : "L", era: t.era, names: [t.name], req: [], ds: [t.desc], tech: t.id, ms: true });
+const DISC = Object.fromEntries(DISCS.map(d => [d.id, d]));
+const discLv = (n, id) => (n.disc && n.disc[id]) || 0;
+const hasD = (n, id, L = 1) => discLv(n, id) >= L;
+function reqOk(n, r) { const [id, L] = r.split(":"); if (DISC[id] && !DISC[id].tech) return discLv(n, id) >= (+L || 1); return has(n, id) || discLv(n, id) >= 1; }
+const discMax = d => d.names.length;
+function discOpen(n, d) { return d.era <= n.era && discLv(n, d.id) < discMax(d) && (!d.tech || discLv(n, d.id) || !has(n, d.tech) || true) && d.req.every(r => reqOk(n, r)) && (!d.metal || metalOk(n)); }
+const discName = (d, L) => d.names[Math.min(d.names.length, Math.max(1, L)) - 1];
+/* neighbours who know it make learned and common things cheaper; guarded things get no help */
+function discHelp(n, d, L) { if (d.kind === "G") return 0; let w = 0; for (const x of knowledgeLinks(n)) if (discLv(x.o, d.id) >= L || (d.tech && L === 1 && has(x.o, d.tech))) w += x.w; return Math.min(.6, .15 * w); }
+function discCost(n, d, L = discLv(n, d.id) + 1) { const base = d.ms ? TECH[d.tech].cost : TECH_BASE[d.era] * .07; return Math.max(1, Math.round(base * Math.pow(1.5, L - 1) * (1 - discHelp(n, d, L)))); }
+const secOpen = (n, s) => DISCS.some(d => d.sec === s && d.era <= n.era);
+function secWeights(n) { if (!n.secW) n.secW = {}; for (const s in RSECS) if (n.secW[s] == null) n.secW[s] = 1;
+  if (n.ai && !n.secAI) { n.secAI = true; const P = n.pers, w = n.secW; if (P === "aggressive") w.war = 3; if (P === "trader") { w.trade = 3; w.craft = 1.5; } if (P === "builder") { w.build = 2; w.craft = 2; w.farm = 1.5; } if (P === "zealot") w.faith = 3; if (n.cul === "scholarly") w.know = 3; }
+  return n.secW; }
+const secTarget = (n, s) => { const p = n.secPick && n.secPick[s], d = p && DISC[p]; if (d && discOpen(n, d)) return d; let best = null, bc = 1e18; for (const d2 of DISCS) { if (d2.sec !== s || !discOpen(n, d2)) continue; const c = discCost(n, d2); if (c < bc) { bc = c; best = d2; } } return best; };
+function migrateDisc(n) { if (n.discV) return; n.discV = 1; n.disc = n.disc || {}; n.secP = n.secP || {};
+  for (const d of DISCS) { if (d.era < n.era) n.disc[d.id] = discMax(d); else if (d.tech && has(n, d.tech)) n.disc[d.id] = Math.max(1, n.disc[d.id] || 0); } } /* an older game: what came before this age is already known */
+/* a discovery is made */
+function techLearned(n, t, how) { n.techs.push(t.id);
+    { const first = !G.nations.some(o => o !== n && o.techs.includes(t.id)), st = discoveryStory(n, t), g = notableMind(n, t, first);
+      if (first) whist("💡", `First in the world: ${t.name}, by the ${nm(n)}. ${st}`, "first", [n.id]);
+      if (g) whist(DOMAINS[g.d].icon, `${g.name}, ${g.title.toLowerCase()} of the ${nm(n)}, ${g.did[g.did.length - 1]}.`, "people", [n.id]); }
+    if (!n.ai) { const st = discoveryStory(n, t); log(`Discovered ${t.name}! ${t.desc}`, "💡"); (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "💡", title: t.name, text: `${st} ${t.desc}` }); hist(n, "💡", st); }
+    if (t.id === "mars") victory(n, "science");
+}
+function learnDisc(n, d, how) { const L = discLv(n, d.id) + 1; (n.disc || (n.disc = {}))[d.id] = L; G.sv++;
+  if (d.tech && L === 1 && !has(n, d.tech)) { techLearned(n, TECH[d.tech], how); return; }
+  if (!n.ai) { const nm1 = discName(d, L); log(`${how === "seen" ? "Picked up from neighbours" : "Discovered"}: ${nm1}. ${d.ds[Math.min(d.ds.length, L) - 1]}`, RSECS[d.sec].icon);
+    if (how === "seen") (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: RSECS[d.sec].icon, title: nm1, text: `Our people have picked this up from neighbours who know it. ${d.ds[Math.min(d.ds.length, L) - 1]}` }); } }
+/* your scholars' work is split between the sectors by your weights; each sector finishes what it can */
+function sectorResearch(n) { migrateDisc(n); const w = secWeights(n), P = n.secP || (n.secP = {}), open = Object.keys(RSECS).filter(s => secTarget(n, s));
+  const tw = open.reduce((a, s) => a + w[s], 0); if (tw > 0 && n.sciPts > 0) { for (const s of open) P[s] = (P[s] || 0) + n.sciPts * w[s] / tw; n.sciPts = 0; }
+  for (const s of open) { let guard = 0, d; while (guard++ < 4 && (d = secTarget(n, s)) && P[s] >= discCost(n, d)) { P[s] -= discCost(n, d); if (n.secPick && n.secPick[s] === d.id && discLv(n, d.id) + 1 >= discMax(d)) delete n.secPick[s]; learnDisc(n, d, "res"); } }
+  if (n.era < 7 && ageReadyD(n) && !holdAge(n)) enterAge(n); }
+/* a new age: most of this age's discoveries, something in every sector, and the fields developed */
+function ageProgress(n) { const e = n.era, L = DISCS.filter(d => d.era === e), got = L.filter(d => hasD(n, d.id)).length, secs = [...new Set(L.map(d => d.sec))], missSec = secs.filter(s => !L.some(d => d.sec === s && hasD(n, d.id)));
+  return { got, need: Math.ceil(L.length * .7), missSec, fields: fieldsMissing(n) }; }
+function ageReadyD(n) { migrateDisc(n); const a = ageProgress(n); return a.got >= a.need && !a.missSec.length && !a.fields.length; }
+/* common know-how spreads by itself: each year your people may pick up what neighbours they know do every day */
+function pickUpCommon(n) { if (n.era < 1 || scripted(n)) return; migrateDisc(n); const met = metOf(n); if (!met.length) return; const f = passiveF(n);
+  for (const d of DISCS) { if (d.kind !== "C" || !discOpen(n, d)) continue; const L = discLv(n, d.id) + 1, k = met.filter(o => discLv(o, d.id) >= L || (d.tech && L === 1 && has(o, d.tech))).length;
+    if (k && rnd() < 1 - Math.pow(1 - .02 * f, Math.min(4, k))) learnDisc(n, d, "seen"); } }
 TECH.mars.cost = 60000;
 /* the Stone Age: many small matters for the elders to settle, each cheap; settling 85% of them brings the next age */
 const STONE_C0 = .2, STONE_C1 = .4; /* lore each talk takes, from the first to the last */
@@ -2696,7 +2860,7 @@ const colonized = () => !!(G.dz && G.dz.smallpoxam);
    The Americas, held in the Stone Age until contact, earn it as they settle the old matters. */
 const PREST_FULL = 100, skillOf = n => Math.min(1, (n.prest || 0) / PREST_FULL);
 const americasSkill = n => skillOf(n); /* older name, kept for the places that use it */
-const ageReady = n => !resOpen(n) ? eraTechs(0).filter(t => has(n, t.id)).length >= stoneNeed() && metalOk(n) : n.era < 7 && eraTechs(n.era).filter(x => has(n, x.id)).length >= eraNeed(n.era) && !fieldsMissing(n).length;
+const ageReady = n => !resOpen(n) ? eraTechs(0).filter(t => has(n, t.id)).length >= stoneNeed() && metalOk(n) : n.era < 7 && n.era >= 1 && ageReadyD(n);
 function holdAge(n) { /* ready for the next age: go on, or stay and master this one? */
   if (n.stay === n.era) return true; if (n.go === n.era || scripted(n)) return false;
   if (!n.ai) { n.stay = n.era; G.pendingAge = { era: n.era }; return true; } /* the player chooses */
@@ -3091,7 +3255,7 @@ function processNation(n) {
   const HM = healthOf(n), birthE = birthLife(n, sr) * birthWork(n) * birthSchool(n), deathE = HM.d, heal = TB && roleOpen(n, "healer") ? 1 - .06 * healCov(n) : 1, hb = TB ? 1 : 1 - .02 * bud(n).health;
   const wg = 1 - .3 * (1 - warGrowth(n));
   const rebound = n.ancCap ? 1 + .5 * clamp(1 - popOf(n) / n.ancCap, 0, .6) : 1; /* a land emptied by hard times fills back up: more children survive */
-  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
+  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); pickUpCommon(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
   const forage = TB && !has(n, "agriculture") ? .82 * forageLimit(n) : 1;
   let bornY = 0, diedY = 0, dCh = 0, dAc = 0, dWa = 0, dOl = 0; const DR = deathRates(n);
   for (const s of sets) {
@@ -3147,7 +3311,8 @@ function processNation(n) {
   // research
   n.sciPts += E.sci * TD * (1 + (curDom(n) && aliveThinkers(n).some(t => t.d === curDom(n)) ? .25 : 0)); /* a great mind speeds research in their field */
   if (!resOpen(n)) elderTalks(n);
-  let guard = resOpen(n) ? 0 : 99;
+  if (resOpen(n) && n.era >= 1) sectorResearch(n); /* from the Bronze Age, research runs in every sector at once */
+  let guard = resOpen(n) && n.era < 1 ? 0 : 99;
   while (guard++ < 5) {
     let it = resItem(n, n.research);
     if (it && it.t && it.t.id === "agriculture" && !agriOk(n)) { n.research = null; it = null; } /* no farmers known yet: nothing to learn from */
@@ -3167,17 +3332,12 @@ function processNation(n) {
       if (!masteryOk(n, f)) { n.resManual = false; n.research = n.autoResearch || n.ai ? chooseResearch(n) : null; }
       continue;
     }
-    const t = it.t; n.techs.push(t.id);
-    { const first = !G.nations.some(o => o !== n && o.techs.includes(t.id)), st = discoveryStory(n, t), g = notableMind(n, t, first);
-      if (first) whist("💡", `First in the world: ${t.name}, by the ${nm(n)}. ${st}`, "first", [n.id]);
-      if (g) whist(DOMAINS[g.d].icon, `${g.name}, ${g.title.toLowerCase()} of the ${nm(n)}, ${g.did[g.did.length - 1]}.`, "people", [n.id]); }
-    if (!n.ai) { const st = discoveryStory(n, t); log(`Discovered ${t.name}! ${t.desc}`, "💡"); (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "💡", title: t.name, text: `${st} ${t.desc}` }); hist(n, "💡", st); }
-    if (t.id === "mars") victory(n, "science");
+    const t = it.t; techLearned(n, t);
     n.research = n.autoResearch || n.ai ? chooseResearch(n) : null;
     const ne = n.era;
     if (ne < 7 && eraTechs(ne).filter(x => has(n, x.id)).length >= eraNeed(ne) && !fieldsMissing(n).length && !holdAge(n)) enterAge(n);
   }
-  if (n.era < 7 && eraTechs(n.era).filter(x => has(n, x.id)).length >= eraNeed(n.era) && !fieldsMissing(n).length && !holdAge(n)) enterAge(n);
+  if (n.era < 1 && eraTechs(n.era).filter(x => has(n, x.id)).length >= eraNeed(n.era) && !fieldsMissing(n).length && !holdAge(n)) enterAge(n);
   }
   // politics
   n.facMods.forEach(m => m.t -= TD); n.facMods = n.facMods.filter(m => m.t > 0);
@@ -5128,8 +5288,8 @@ function panelResearch() {
   let h = ph("Research", `${fmt(E.sci)} science a quarter · ${ERAS[n.era]}`) + prestCard(n);
   { const links = knowledgeLinks(n), big = links.filter(x => x.w === 1).length;
     h += `<p class="small muted">Your research budget (${Math.round(budgetPct(n) * 100)}% of income, set in your budget) adds ${fmt(E.resSci)} science a quarter. Technologies your neighbors and allies already know are cheaper${links.length ? `: you learn from ${links.length} ${links.length === 1 ? "people" : "peoples"}${big ? `, ${big} larger than you` : ""}` : ""}.</p>`; }
-  if (n.era < 7) { const got = eraTechs(n.era).filter(t => has(n, t.id)).length, miss = fieldsMissing(n);
-    h += `<div class="card"><div class="bar-row"><small>Next age</small><div class="bar"><i style="width:${Math.min(100, got / eraNeed(n.era) * 100)}%;background:var(--accent)"></i></div><span>${got}/${eraNeed(n.era)}</span></div><p class="muted small">To enter the ${ERAS[n.era + 1]}: discover ${eraNeed(n.era)} technologies of the ${ERAS[n.era]} and bring every field to ${2 + 2 * n.era} levels.</p>${miss.length ? `<p class="small"><b class="warn">Fields still short:</b> ${miss.map(c => `${c.icon} ${esc(c.name)} ${chainHave(n, c)}/${chainNeed(n, c)}`).join(", ")} (see Develop)</p>` : `<p class="small good">✓ Every field is developed enough</p>`}</div>`; }
+  if (n.era < 7) { const A = ageProgress(n);
+    h += `<div class="card"><div class="bar-row"><small>Next age</small><div class="bar"><i style="width:${Math.min(100, A.got / Math.max(1, A.need) * 100)}%;background:var(--accent)"></i></div><span>${A.got}/${A.need}</span></div><p class="small muted">The ${ERAS[n.era + 1]} needs ${A.need} of this age's discoveries${A.missSec.length ? `, and at least one in ${A.missSec.map(sk => RSECS[sk].name).join(", ")}` : ""}${A.fields.length ? `, and the fields developed: ${A.fields.map(c => `${c.icon} ${esc(c.name)}`).join(", ")}` : ""}.</p></div>`; }
   { const rate = +(3 * Math.pow(1.3, n.era)).toFixed(1), fg = Math.round(40 * Math.pow(1.7, n.era)), fs = Math.round(fg / rate);
     h += `<div class="card"><h4>Fund your scientists</h4><p class="muted small">Turn spare gold into research. ${rate} gold buys 1 science.</p><div class="row wrap">${[1, 4].map(k => `<button class="btn small" data-act="fund" data-g="${fg * k}" data-s="${fs * k}" ${n.gold >= fg * k ? "" : "disabled"}>🪙${fmt(fg * k)} → 🔬${fmt(fs * k)}</button>`).join("")}</div></div>`; }
   { const sites = setsOf(n).filter(x => canAcad(n, x));
@@ -5138,39 +5298,20 @@ function panelResearch() {
     for (const x of sites) { const lvl = x.acad || 0, c = acadCost(n, lvl + 1), can = lvl === 0 ? has(n, "writing") : lvl === 1 ? has(n, "printing") : false;
       h += `<div class="ln"><span>${x.id === n.cap ? "⭐ " : ""}${esc(x.name)} <small class="muted">${lvl === 2 ? "University" : lvl === 1 ? "Academy" : "No academy"}</small></span><b>${lvl < 2 ? `<button class="btn small" data-act="acad" data-s="${x.id}" ${can && afford(n, c) ? "" : "disabled"} title="${lvl === 1 && !has(n, "printing") ? "Needs Printing Press" : ""}">${lvl === 0 ? "Found" : "→ University"} · ${costTxt(c)}</button>` : ""}${lvl ? ` <button class="btn small ghost" data-act="acadclose" data-s="${x.id}">Close</button>` : ""}</b></div>`; }
     h += `</div>`; }
-  h += `<label class="toggle"><input type="checkbox" id="autoR" ${n.autoResearch ? "checked" : ""}> Let advisors pick the next research automatically</label>`;
-  { const dv = []; for (const c of fieldsMissing(n)) for (const [k] of c.f) { const f = FIELDS[k]; if (devOk(n, f)) dv.push(f); }
-    if (dv.length) {
-      h += `<details class="past" ${String(n.research || "").startsWith("d:") || !chooseTech(n) ? "open" : ""}><summary class="era-h">Develop fields with research</summary><p class="small muted">Fields still short for the next age can be developed with science instead of gold and materials.</p><div class="techs">`;
-      for (const f of dv) { const cur = n.research === "d:" + f.k, dc = devSciCost(n, f), pct = cur ? Math.min(100, n.sciPts / dc * 100) : 0;
-        h += `<button class="tech ${cur ? "cur" : ""}" data-act="tech" data-t="d:${f.k}"><b>${f.chain.icon} ${f.name}</b><small>Level ${lv(n, f.k)} → ${lv(n, f.k) + 1} · ${esc(f.chain.name)} ${chainHave(n, f.chain)}/${chainNeed(n, f.chain)}</small><span class="tc">${cur ? `${Math.floor(pct)}% · ${etaTxt(dc - n.sciPts, E.sci)}` : `${fmt(dc)} 🔬`}</span>${cur ? `<i class="tp" style="width:${pct}%"></i>` : ""}</button>`; }
-      h += `</div></details>`;
-    }
-  }
-  { const ms = Object.values(FIELDS).filter(f => masteryOk(n, f)).sort((a, b) => masteryCost(n, a) - masteryCost(n, b));
-    if (ms.length) {
-      h += `<details class="past" ${String(n.research || "").startsWith("m:") || !chooseTech(n) ? "open" : ""}><summary class="era-h">Field mastery (levels 6-50)</summary><p class="small muted">Keep deepening a field you've fully expanded. Each level adds less than the last, and level 50 equals level 5 of the next stage. Mastery stops once you set up that field's next stage.</p><div class="techs">`;
-      for (const f of ms) { const cur = n.research === "m:" + f.k, mc = masteryCost(n, f), pct = cur ? Math.min(100, n.sciPts / mc * 100) : 0;
-        h += `<button class="tech ${cur ? "cur" : ""}" data-act="tech" data-t="m:${f.k}"><b>${f.chain.icon} ${f.name}</b><small>Level ${lv(n, f.k)} → ${lv(n, f.k) + 1} of ${MASTERY_MAX}</small><span class="tc">${cur ? `${Math.floor(pct)}% · ${etaTxt(mc - n.sciPts, E.sci)}` : `${fmt(mc)} 🔬`}</span>${cur ? `<i class="tp" style="width:${pct}%"></i>` : ""}</button>`; }
-      h += `</div></details>`;
-    }
-  }
-  const ahead = Math.max(0, ...CHAINS.map(c => reachAhead(n, c.k))); // future ages only appear when an emphasized field lets you reach ahead
-  const order = Array.from({ length: ahead + 1 }, (_, i) => n.era + i).filter(e => e <= 7);
-  for (let e = n.era - 1; e >= 0; e--) order.push(e);
-  for (const e of order) {
-    if (e === n.era - 1) h += `<details class="past"><summary class="era-h">Earlier ages</summary>`;
-    h += `<h4 class="era-h">${ERAS[e]}${e === n.era ? " · now" : e === n.era + 1 ? " · next" : " · ahead"}</h4><div class="techs">`;
-    for (const t of TECHS.filter(t => t.era === e && (e <= n.era || e <= n.era + techAhead(n, t)))) {
-      const done = has(n, t.id), cur = n.research === t.id, early = e > n.era && e <= n.era + techAhead(n, t), noFarm = t.id === "agriculture" && !agriOk(n), locked = (e > n.era && !early) || (t.id === "mars" && lv(n, "marsmission") < 3) || noFarm;
-      const tc = techCost(n, t), pct = cur ? Math.min(100, n.sciPts / tc * 100) : 0;
-      h += `<button class="tech ${done ? "done" : cur ? "cur" : locked ? "locked" : ""}" data-act="tech" data-t="${t.id}" ${done || locked ? "disabled" : ""}>
-        <b>${t.name}</b><small>${t.desc}</small><span class="tc">${done ? "✓ Known" : cur ? `${Math.floor(pct)}% · ${etaTxt(tc - n.sciPts, E.sci)}` 
-: noFarm ? "No farmers we know of yet" : locked ? (e > n.era ? (techChains(t.id).length ? "Later age (or emphasize its field)" : "Later age") : "Needs Mars Mission 3") : `${tc}${tc < t.cost ? ` <s>${t.cost}</s>` : ""} 🔬${diffusion(n, t) ? ` · ${Math.round(diffusion(n, t) * 100)}% from neighbors` : ""}${early ? " · reaching ahead" : ""}`}</span>${cur ? `<i class="tp" style="width:${pct}%"></i>` : ""}</button>`;
-    }
-    h += `</div>`;
-  }
-  if (n.era > 0) h += `</details>`;
+  /* research by sector */
+  migrateDisc(n); const w = secWeights(n), P0 = n.secP || {}, tw = Object.keys(RSECS).filter(sk => secTarget(n, sk)).reduce((q, sk) => q + w[sk], 0) || 1;
+  h += `<h4 class="era-h">Research by sector</h4><p class="small muted">Your scholars work in every sector at once. Set how much weight each gets; each sector works on its cheapest discovery unless you pick one. ${Object.entries(KIND_W).map(([k, v]) => `<b>${v}</b>: ${KIND_D[k]}`).join(" ")}</p>`;
+  for (const sk in RSECS) { if (!secOpen(n, sk)) continue; const S = RSECS[sk], cur = secTarget(n, sk), list = DISCS.filter(d => d.sec === sk && d.era <= n.era), known = list.filter(d => hasD(n, d.id)).length, open = prodOpen.has("rs:" + sk);
+    const rate = E.sci * w[sk] / tw, cc = cur ? discCost(n, cur) : 0, pct = cur ? Math.min(100, (P0[sk] || 0) / cc * 100) : 100;
+    h += `<details class="card pcol" data-pk="rs:${sk}" ${open ? "open" : ""}><summary><span>${S.icon} <b>${S.name}</b></span><span class="psum">${known}/${list.length}${cur ? ` · ${esc(discName(cur, discLv(n, cur.id) + 1))}` : " · all done"}</span></summary>
+      ${cur ? `<div class="bar thin"><i style="width:${pct}%;background:var(--accent)"></i></div><p class="small muted">Working on <b>${esc(discName(cur, discLv(n, cur.id) + 1))}</b>${cur.names.length > 1 ? ` (level ${discLv(n, cur.id) + 1} of ${cur.names.length})` : ""}: ${Math.floor(pct)}%${rate > 0 ? ` · ${etaTxt(cc - (P0[sk] || 0), rate)}` : ""}</p>` : ""}
+      <div class="seg">${[[0, "None"], [.5, "Less"], [1, "Normal"], [2, "More"], [4, "Most"]].map(([v, t]) => `<button class="${Math.abs(w[sk] - v) < 1e-6 ? "on" : ""}" data-act="rsw" data-k="${sk}" data-v="${v}">${t}</button>`).join("")}</div>
+      <div class="techs">${list.map(d => { const L = discLv(n, d.id), full = L >= discMax(d), avail = discOpen(n, d), pick = n.secPick && n.secPick[sk] === d.id, isCur = cur && cur.id === d.id;
+        const why = !avail && !full ? "Needs " + d.req.filter(r => !reqOk(n, r)).map(r => { const [id] = r.split(":"); return DISC[id] ? discName(DISC[id], 1) : TECH[id] ? TECH[id].name : id; }).concat(d.metal && !metalOk(n) ? ["metalworking known"] : []).join(", ") : "";
+        return `<button class="tech ${full ? "done" : isCur ? "cur" : !avail ? "locked" : ""}" data-act="rpick" data-k="${sk}" data-d="${d.id}" ${full || !avail ? "disabled" : ""}>
+          <b>${d.ms ? "★ " : ""}${esc(discName(d, Math.max(1, full ? L : L + 1)))}${d.names.length > 1 ? ` <small class="muted">${L}/${d.names.length}</small>` : ""}</b><small>${esc(d.ds[Math.min(d.ds.length, Math.max(1, full ? L : L + 1)) - 1])}</small>
+          <span class="tc">${full ? "✓ Known" : !avail ? why : `${KIND_W[d.kind]} · ${discCost(n, d)}${pick ? " · picked" : ""}`}</span></button>`; }).join("")}</div></details>`; }
+  { const old = DISCS.filter(d => d.era < n.era); if (old.length) h += `<p class="small muted">Earlier ages: ${old.length} discoveries known.</p>`; }
   return h;
 }
 function panelPolicy() {
@@ -5335,6 +5476,8 @@ panel.addEventListener("click", e => {
     case "dTarEnd": { if (n.tariffOn) delete n.tariffOn[id]; dip(n.id, id).rel += 2; toast("Tariff removed"); hud(); openNationDetail(id); break; }
     case "goto": { const s = setById(+b.dataset.sid); closePanel(); sel = s.r; centerOn(s.x, s.y, Math.max(view.k, 7)); openRegion(s.r); break; }
     case "tech": n.research = b.dataset.t; n.resManual = /^[md]:/.test(b.dataset.t); refresh(); break;
+    case "rsw": secWeights(n)[b.dataset.k] = +b.dataset.v; refresh(); break;
+    case "rpick": { const pk = n.secPick || (n.secPick = {}); if (pk[b.dataset.k] === b.dataset.d) delete pk[b.dataset.k]; else pk[b.dataset.k] = b.dataset.d; refresh(); break; }
     case "field": { const f = FIELDS[b.dataset.k]; if (f && afford(n, fieldCost(n, f))) { expandField(n, f); const msg = G.news.filter(x => /open/.test(x.t)).map(x => x.t); G.news = []; toast(msg[0] || `${f.name} level ${lv(n, f.k)}`); } refresh(); break; }
     case "acad": { const x = setById(+b.dataset.s), lvl = (x.acad || 0) + 1, c = acadCost(n, lvl); if (afford(n, c)) { n.gold -= c.g; n.mat -= c.m; x.acad = lvl; toast(lvl === 1 ? `Academy founded in ${x.name}` : `${x.name}'s academy is now a university`); } refresh(); break; }
     case "acadclose": { const x = setById(+b.dataset.s); confirmModal(`Close the ${x.acad === 2 ? "university" : "academy"} in ${x.name}?`, "You'll stop paying its upkeep, but it will stop graduating scientists. Rebuilding costs the full price.", () => { x.acad = 0; refresh(); }); break; }
