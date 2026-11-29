@@ -1989,8 +1989,30 @@ function maxArmy(n) {
 }
 const unitCost = n => ({ g: Math.round(8 * Math.pow(1.6, n.era)), m: Math.round(6 * Math.pow(1.6, n.era)) });
 const unitUpkeep = n => 0.25 * Math.pow(1.5, n.era) * (n.laws.focus === "mil" ? .8 : 1) * (cmd(n).upkeep || 1);
-function bonus(n, ri, key) { // fields are nation-wide; metal deposits help Industry
-  let m = fb(n, key);
+const bldB = (n, ri, key) => { const b = G.bld[ri] && G.bld[ri][n.id]; if (!b) return 0; let v = 0; for (const k in b) { const q = BK[k]; if (q && q[key] && (!q.needs || stratHave(n, q.needs))) v += q[key]; } return v; };
+/* after the tribal age, each province (region) builds for itself with its share of the building budget, by what it needs most:
+   food where it's short, room where it's crowded, walls where war threatens, calm where it's restless, then trade, crafts and learning */
+const rShare = (n, ri) => (n.rsh && n.rsh[ri] != null ? n.rsh[ri] : 1);
+function bldWant(n, ri, b, E, threat) { const ss = setsOf(n).filter(x => x.r === ri), pop = ss.reduce((a, x) => a + x.pop, 0); if (!pop) return 0;
+  const crowd = ss.reduce((a, x) => Math.max(a, x.pop / Math.max(1, capOf(x, n))), 0), restless = ss.reduce((a, x) => Math.max(a, x.u || 0), 0) / 100;
+  let w = 0;
+  if (b.food) w += b.food * (E.surplus < 0 ? 3 : 1.2); if (b.cap) w += b.cap * (crowd > .85 ? 3 : .6);
+  if (b.def) w += b.def * (threat ? 1.5 : .2); if (b.pow) w += b.pow * (threat ? 8 : 2);
+  if (b.stab) w += b.stab * (.15 + restless + (n.stab < 45 ? .3 : 0)); if (b.unrest) w += b.unrest * .02 * (.5 + restless);
+  if (b.gold) w += b.gold * 1.1; if (b.trade) w += b.trade * .08; if (b.prod) w += b.prod * 1; if (b.sci) w += b.sci * .9; if (b.admin) w += b.admin * .1;
+  return w * (1 + Math.min(2, U(pop) / 20)); } /* bigger places get more out of each building */
+function autoBuild(n) { if (tribal(n) || scripted(n)) return; const E = econ(n), threat = warsOf(n).length > 0 || metOf(n).some(o => dipR(n.id, o.id).rel < -40 && bordersTouch(n, o));
+  const regs = [...pres(n)].filter(ri => setsOf(n).some(x => x.r === ri)); if (!regs.length) return;
+  const pw = ri => setsOf(n).filter(x => x.r === ri).reduce((a, x) => a + U(x.pop), 0) * rShare(n, ri), tw = regs.reduce((a, ri) => a + pw(ri), 0) || 1;
+  let fund = n.bfund || 0;
+  for (let guard = 0; guard < 4; guard++) { let best = null, bri = -1, bs = 0; /* the most needed building anywhere, weighted by each province's share */
+    for (const ri of regs) { const sw = pw(ri) / tw * regs.length;
+      for (const b of BLD) { if (b.unique || !buildCheck(n, ri, b)) continue; const c = buildCost(n, b); if (c.g > fund || c.m > n.mat) continue; const v = sw * bldWant(n, ri, b, E, threat) / (c.g + c.m); if (v > bs) { bs = v; best = b; bri = ri; } } }
+    if (!best) break; const c = buildCost(n, best); fund -= c.g; n.mat -= c.m; B(n.id, bri)[best.k] = 1;
+    if (!n.ai) log(`${W.regions[bri].n} built ${/^[aeiou]/i.test(best.name) ? "an" : "a"} ${best.name.toLowerCase()}. ${best.d}`, best.icon); }
+  n.bfund = fund; }
+function bonus(n, ri, key) { // fields are nation-wide; what's built in a region adds there; metal deposits help Industry
+  let m = fb(n, key) + bldB(n, ri, key);
   if (key === "prod" && ["copper", "iron", "coal", "gold", "gems", "uranium"].includes(W.regions[ri].r)) m += chainLevels(n, "ind") * .02;
   return m;
 }
@@ -2967,6 +2989,7 @@ function processNation(n) {
   checkUnlocks(n);
   const E = econ(n);
   n.gold += E.goldNet * TD; n.mat += E.mat * TD;
+  if (!E.tribal) n.bfund = (n.bfund || 0) + (E.prodGold || 0) * TD * .6; /* most of the production budget pays for building across your lands */
   // the army grows or shrinks toward what the military budget pays for. New regiments need materials to equip
   if (n.army === E.armyTarget) n.armyAcc = 0;
   else if (n.army < E.armyTarget) { n.armyAcc = (n.armyAcc || 0) + Math.max(1, E.manpower * .25) * TD;
@@ -3068,7 +3091,7 @@ function processNation(n) {
   const HM = healthOf(n), birthE = birthLife(n, sr) * birthWork(n) * birthSchool(n), deathE = HM.d, heal = TB && roleOpen(n, "healer") ? 1 - .06 * healCov(n) : 1, hb = TB ? 1 : 1 - .02 * bud(n).health;
   const wg = 1 - .3 * (1 - warGrowth(n));
   const rebound = n.ancCap ? 1 + .5 * clamp(1 - popOf(n) / n.ancCap, 0, .6) : 1; /* a land emptied by hard times fills back up: more children survive */
-  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
+  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
   const forage = TB && !has(n, "agriculture") ? .82 * forageLimit(n) : 1;
   let bornY = 0, diedY = 0, dCh = 0, dAc = 0, dWa = 0, dOl = 0; const DR = deathRates(n);
   for (const s of sets) {
@@ -3331,7 +3354,7 @@ const battleOdds = r => { const q = Math.pow(Math.max(.01, r), 2.5); return isFi
 function defenseOf(s) {
   const d = G.nations[s.o], R = W.regions[s.r], b = B(d.id, s.r);
   const units = forces(d) * .8 / Math.sqrt(Math.max(1, sizeOf(d) * 2)) + .5;
-  const m = TIERS[s.t].def + fb(d, "def") + (builtAt(s, "palisade") ? .35 : builtAt(s, "ditch") ? .15 : 0) + .25 * bigF(s) + (builtAt(s, "watch") ? .05 : 0) + (builtAt(s, "rampart") ? .5 : 0) + (R.t === "mountain" ? .3 : 0) + (R.t === "forest" || R.t === "jungle" ? .1 : 0) + (s.id === d.cap ? .3 : 0);
+  const m = TIERS[s.t].def + fb(d, "def") + bldB(d, s.r, "def") + (builtAt(s, "palisade") ? .35 : builtAt(s, "ditch") ? .15 : 0) + .25 * bigF(s) + (builtAt(s, "watch") ? .05 : 0) + (builtAt(s, "rampart") ? .5 : 0) + (R.t === "mountain" ? .3 : 0) + (R.t === "forest" || R.t === "jungle" ? .1 : 0) + (s.id === d.cap ? .3 : 0);
   const mil = U(s.pop) * .3, qg = unitPower(d) * m * 1.1, qm = gearOf(d) * fedOf(d) * m * 1.1, k = defMult(d) * garrisonMult(d); /* warriors and the village's own people, fighting for their homes behind whatever walls they have */
   return { units, mil, q: (units * qg + mil * qm) * k / Math.max(1e-9, units + mil), power: (units * qg + mil * qm) * k }; /* claimed land left unguarded is easier to break into */ // claimed land left unguarded is easier to break into
 }
@@ -4382,6 +4405,10 @@ function openRegion(ri) {
   const fc = foundCheck(n, ri);
   if (fc.ok || fc.donor) h += `<div class="opts"><button class="opt" data-act="found" ${fc.ok ? "" : "disabled"}><span class="oi">🛖</span><span class="ot"><b>Send settlers here</b><small>${MOVERS} people move from ${esc(fc.donor.name)}${fc.ok ? "" : ` · ${esc(fc.why)}`}</small></span><span class="oc">${costTxt(villageCost(n))}</span></button></div>`;
   else if (!(ctrl && ctrl.id !== n.id) || mine.length) h += `<p class="small muted">Can't send settlers here: ${esc(fc.why)}.</p>`;
+  if (mine.length && !tribal(n)) { const bl = Object.keys(B(n.id, ri)).filter(k => BK[k]), sh = rShare(n, ri);
+    h += `<div class="card"><h4>🏗️ This province builds for itself</h4><p class="small muted">With its share of your building budget (the Production budget), it builds what it needs most: food where it's short, room where it's crowded, walls where war threatens.</p>
+      <div class="rtags">${bl.length ? bl.map(k => `<span class="rtag on" title="${esc(BK[k].d)}">${BK[k].icon} ${esc(BK[k].name)}</span>`).join("") : '<span class="small muted">Nothing built yet</span>'}</div>
+      <div class="ln"><span>Share of the building budget</span></div><div class="seg">${[[.25, "Little"], [.5, "Less"], [1, "Normal"], [2, "More"], [4, "Most"]].map(([v, t]) => `<button class="${Math.abs(sh - v) < 1e-6 ? "on" : ""}" data-act="rshare" data-k="${v}">${t}</button>`).join("")}</div></div>`; }
   if (here.length) h += `<h4>Settlements</h4><div class="sets">${here.map(s => setRow(s, n)).join("")}</div>`;
   const others = [...new Set(here.filter(s => s.o !== n.id).map(s => s.o))].concat(ctrl && ctrl.id !== n.id && !here.some(s => s.o === ctrl.id) ? [ctrl.id] : []);
   for (const id of others) { const o = G.nations[id]; if (!atWar(n.id, id)) h += `<div class="opts"><button class="opt" data-act="diplo" data-id="${id}"><span class="oi">🤝</span><span class="ot"><b>Diplomacy with ${esc(o.name)}</b><small>Trade, alliances, gifts or war</small></span></button></div>`; }
@@ -4401,7 +4428,7 @@ sheet.addEventListener("click", e => {
   const keep = sheet.scrollTop;
   if (a === "close") return closeSheet();
   if (a === "renameCity") { const x = setById(+b.dataset.s); showModal(`<h2>Rename ${esc(x.name)}</h2><label class="fld">New name<input id="nmCity" maxlength="18" value="${esc(x.name)}"></label><div class="row"><button class="btn ghost" data-m="no">Cancel</button><button class="btn" data-m="ok">Rename</button></div>`, r => { const v = (modal.querySelector("#nmCity").value || "").trim(); if (r === "ok" && v) { x.name = v.slice(0, 18); G.sv++; saveSoon(); dirty = true; openRegion(ri); toast(`Renamed to ${x.name}`); } }); return; }
-  if (a === "build") { startBuild(n, ri, BK[b.dataset.k]); toast(`${BK[b.dataset.k].name} under construction`); }
+  if (a === "rshare") { (n.rsh || (n.rsh = {}))[ri] = +b.dataset.k; openRegion(ri); sheet.scrollTop = keep; return; }
   else if (a === "found") { const fc = foundCheck(n, ri); if (fc.ok) { const s = foundVillage(n, ri, fc.donor); G.news = []; toast(s ? `Founded ${s.name}` : "No free land there: it's all inside other peoples' borders"); updateContacts(); updateExplore(); G.news = []; } }
   else if (a === "town" || a === "city") { const s = setById(+b.dataset.s); const c = a === "town" ? townCheck(n, s) : cityCheck(n, s); if (c.ok) { upgrade(n, s); toast(`${s.name} is now a ${TIERS[s.t].name.toLowerCase()}!`); const msgs = G.news.filter(x => /territory|now the/.test(x.t)); G.news = []; if (msgs.length) setTimeout(() => showModal(`<div class="mi">🚩</div><h2>${esc(W.regions[ri].n)}</h2>${msgs.map(m => `<p>${esc(m.t)}</p>`).join("")}<div class="row"><button class="btn" data-m="ok">Hooray!</button></div>`), 50); } }
   else if (a === "attackPick") return attackDialog(setById(+b.dataset.s));
@@ -5701,7 +5728,7 @@ function start(data) {
   if (data && data.G && data.G.v === 2) { G = data.G; reachCache.clear(); restoreCells(); if (!G.exp) { G.exp = new Array(NR).fill(0); updateExplore(); } startPlaying(); } else showTitle();
   requestAnimationFrame(loop);
 }
-window.__c2c = { startClaim: () => startClaim(), claimPt: () => { const n = P(), r = cv.getBoundingClientRect(), sc = k => { const [x, y] = plotXY(k); return [r.left + view.x + x * view.k, r.top + view.y + y * view.k]; }, ks = claimable(n).sort((a, b) => { const A = sc(a), B = sc(b); return Math.hypot(A[0] - cw / 2, A[1] - ch * .42) - Math.hypot(B[0] - cw / 2, B[1] - ch * .42); }); return ks.length ? sc(ks[0]) : [0, 0]; }, structCov: (n, k) => structCov(n, k), healCov: n => healCov(n), toolCov: n => toolCov(n), lodQuiet: n => lodQuiet(n), deathRates: n => deathRates(n), contactDisease: (a, b) => contactDisease(a, b), healthOf: n => healthOf(n), birthWork: n => birthWork(n), birthSchool: n => birthSchool(n), eduOf: n => eduOf(n), dump: () => JSON.stringify(G), draw: () => { const t0 = performance.now(); draw(); return performance.now() - t0; }, view: () => view, setView: (k, x, y) => { view.k = k; if (x != null) centerOn(x, y, k); dirty = true; }, mergeInto: (a, b) => mergeInto(a, b), seekMerge: n => seekMerge(n), scarcity: n => scarcity(n), winChance: (n, s, k) => winChance(n, s, k), tapWorld: (x, y) => { if (!placeMode) return null; const r = foundAt(P(), setById(placeMode.from), x, y); if (r.ok) endPlace(); return r; }, carriersNeeded: n => carriersNeeded(n), waterInfra: (x, w) => waterInfra(x, w), amenOf: n => amenOf(n), waterOf: n => waterOf(n), fertility: (n) => fertility(n, econ(n)), expelGroup, addGroup, addPeople, homeShares, compatOf,  get G() { return G; }, dbg: n => ({ eraTechs: eraTechs(n.era).map(t => t.id + (has(n, t.id) ? "+" : "-")), need: eraNeed(n.era), missing: fieldsMissing(n).map(c => c.k + " " + chainHave(n, c) + "/" + chainNeed(n, c)), research: n.research, sciPts: Math.round(n.sciPts) }), load: g => { G = g; reachCache.clear(); emphCache = new Map(); }, bordersTouch, focus: (x, y, k) => centerOn(x, y, k), newGame, endTurn, aiTurn, econ, P, setsOf, terrCount, popOf, TECHS, score, ranking, dip, aiAccept, makePeace, atWar, foundCheck, foundVillage, townCheck, cityCheck, upgrade, bestVillageSpot, placeName, personName, langOfRegion, hubsOf, cityRank, cityInds, tradeReach, tradeTrust, tradeOpen, relOK, loseUnits, facTargets, setMetalRate: r => { METAL_RATE = r; }, setTravelWild: r => { TRAVEL_WILD = r; }, setMetalFar: r => { METAL_FAR = r; }, metalSim: (yrs, cb) => { for (let y = 0; y < yrs; y++) { G.year++; for (let q = 0; q < 4; q++) updateContacts(q); for (const n of G.nations) if (n.alive && n.era < 1) learnMetal(n); if (cb) cb(G.year); } }, metDbg: n => ({ home: homeReg(n), metal: metalOk(n), src: metOf(n).filter(o => metalOk(o)).length, met: metOf(n).length, ore: hasOre(n), tradeOre: tradePartners(n).some(o => hasOre(o)), farm: has(n, "agriculture"), held: americasHeld(n), scripted: scripted(n) }) };
+window.__c2c = { startClaim: () => startClaim(), claimPt: () => { const n = P(), r = cv.getBoundingClientRect(), sc = k => { const [x, y] = plotXY(k); return [r.left + view.x + x * view.k, r.top + view.y + y * view.k]; }, ks = claimable(n).sort((a, b) => { const A = sc(a), B = sc(b); return Math.hypot(A[0] - cw / 2, A[1] - ch * .42) - Math.hypot(B[0] - cw / 2, B[1] - ch * .42); }); return ks.length ? sc(ks[0]) : [0, 0]; }, structCov: (n, k) => structCov(n, k), healCov: n => healCov(n), toolCov: n => toolCov(n), lodQuiet: n => lodQuiet(n), deathRates: n => deathRates(n), contactDisease: (a, b) => contactDisease(a, b), healthOf: n => healthOf(n), birthWork: n => birthWork(n), birthSchool: n => birthSchool(n), eduOf: n => eduOf(n), dump: () => JSON.stringify(G), draw: () => { const t0 = performance.now(); draw(); return performance.now() - t0; }, view: () => view, setView: (k, x, y) => { view.k = k; if (x != null) centerOn(x, y, k); dirty = true; }, mergeInto: (a, b) => mergeInto(a, b), seekMerge: n => seekMerge(n), scarcity: n => scarcity(n), winChance: (n, s, k) => winChance(n, s, k), tapWorld: (x, y) => { if (!placeMode) return null; const r = foundAt(P(), setById(placeMode.from), x, y); if (r.ok) endPlace(); return r; }, carriersNeeded: n => carriersNeeded(n), waterInfra: (x, w) => waterInfra(x, w), amenOf: n => amenOf(n), waterOf: n => waterOf(n), fertility: (n) => fertility(n, econ(n)), expelGroup, addGroup, addPeople, homeShares, compatOf,  get G() { return G; }, dbg: n => ({ eraTechs: eraTechs(n.era).map(t => t.id + (has(n, t.id) ? "+" : "-")), need: eraNeed(n.era), missing: fieldsMissing(n).map(c => c.k + " " + chainHave(n, c) + "/" + chainNeed(n, c)), research: n.research, sciPts: Math.round(n.sciPts) }), load: g => { G = g; reachCache.clear(); emphCache = new Map(); }, bordersTouch, focus: (x, y, k) => centerOn(x, y, k), newGame, endTurn, aiTurn, econ, P, setsOf, terrCount, popOf, TECHS, score, ranking, dip, aiAccept, makePeace, atWar, foundCheck, foundVillage, townCheck, cityCheck, upgrade, bestVillageSpot, placeName, personName, langOfRegion, hubsOf, cityRank, cityInds, tradeReach, tradeTrust, tradeOpen, relOK, loseUnits, facTargets, setMetalRate: r => { METAL_RATE = r; }, bdbg: n => { const ri = [...pres(n)][0]; return { tribal: tribal(n), scripted: scripted(n), mat: Math.round(n.mat), fund: n.bfund, era: n.era, cands: BLD.filter(b => buildCheck(n, ri, b)).map(b => b.k + ":" + JSON.stringify(buildCost(n, b))) }; }, setTravelWild: r => { TRAVEL_WILD = r; }, setMetalFar: r => { METAL_FAR = r; }, metalSim: (yrs, cb) => { for (let y = 0; y < yrs; y++) { G.year++; for (let q = 0; q < 4; q++) updateContacts(q); for (const n of G.nations) if (n.alive && n.era < 1) learnMetal(n); if (cb) cb(G.year); } }, metDbg: n => ({ home: homeReg(n), metal: metalOk(n), src: metOf(n).filter(o => metalOk(o)).length, met: metOf(n).length, ore: hasOre(n), tradeOre: tradePartners(n).some(o => hasOre(o)), farm: has(n, "agriculture"), held: americasHeld(n), scripted: scripted(n) }) };
 const hot = window.claude?.hot;
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 })();
