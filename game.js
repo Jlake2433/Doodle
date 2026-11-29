@@ -395,6 +395,7 @@ const LAWS = {
   labor: { name: "Labor", tech: "steam", opts: { unreg: ["Unregulated", null, "+10% materials. Workers angry."], rights: ["Workers' Rights", null, "Workers happy, −5% materials."] } },
   press: { name: "Press", tech: "printing", opts: { cens: ["Censored", null, "Nobles happy, thinkers angry."], free: ["Free Press", null, "Thinkers happy, +5% science."] } },
   migr: { name: "Migration", opts: { free: ["Free settling", null, "Full settlements send people out to form new villages on their own."], restrict: ["Restricted", null, "No new villages form. Full settlements just stop growing. Commoners dislike it."] } },
+  out: { name: "Outsiders", opts: { closed: ["Closed", null, "Our people keep away from foreigners. Nothing is swapped across the border except through formal trade."], guarded: ["Guarded", null, "Our people deal with neighbours carefully: they can get metal from neighbours who already work it."], open: ["Open", null, "Our people come and go freely and swap with any neighbour: ore, metal and know-how flow in more readily."] } },
   focus: { name: "National Focus", opts: { bal: ["Balanced", null, "No special focus."], grow: ["Growth", null, "Settlements grow faster."], mil: ["Military", "bronze", "+15% army, cheaper upkeep."], sci: ["Science", "writing", "+15% science."], com: ["Commerce", "currency", "+15% gold."], ind: ["Industry", "guilds", "+15% materials, cheaper buildings."] } },
 };
 // ---- the army's words change with the ages: war bands and warlords first, regiments and divisions much later ----
@@ -793,7 +794,7 @@ const TRAITS = {
   ind:  { name: "Work ethic", lo: "Idle", hi: "Industrious", icon: "⚒️", d: "Grows when many hands build and make things. Industrious people gather more materials." },
   mar:  { name: "Martial spirit", lo: "Peaceable", hi: "Warlike", icon: "⚔️", d: "Grows with many warriors and with war. Warlike people cheer the warriors; peaceable ones resent them." },
   pie:  { name: "Piety", lo: "Worldly", hi: "Devout", icon: "🕯️", d: "Grows with elders, shrines and temples. Devout people follow the elders." },
-  open: { name: "Openness", lo: "Insular", hi: "Open", icon: "🧭", d: "Grows with contact, trade and newcomers living among you. Open people accept newcomers more easily." },
+  open: { name: "Openness", lo: "Insular", hi: "Open", icon: "🧭", d: "Grows with contact, trade and newcomers living among you. Open people accept newcomers more easily and pick up more from their neighbours; a people kept against its nature by the Outsiders policy grows unhappy." },
   con:  { name: "Temper", lo: "Restless", hi: "Content", icon: "🙂", d: "Follows the people's mood over the years. Content people keep trusting their leaders; restless ones lose trust faster." } };
 function traitTargets(n, E, H) { const tr = tribal(n), sh = k => tr ? timeShare(n, k) : 0, wars = warsOf(n).length;
   const ks = Object.keys(FACTIONS).filter(k => facActive(n, k)), mood = ks.length ? ks.reduce((a, k) => a + n.fac[k], 0) / ks.length : 50;
@@ -814,6 +815,9 @@ function stepTraits(n, E, H) { const tg = traitTargets(n, E, H), yrs = STEP / TP
   for (const k in TRAITS) { const t = clamp(tg[k], 0, 100), r = k === "res" ? (t > T[k] ? .2 : .03) : .06; T[k] += (t - T[k]) * (1 - Math.pow(1 - r, yrs)); }
   n.traitT = tg; }
 const trv = (n, k) => n.trait && n.trait[k] != null ? n.trait[k] : 50;
+/* Outsiders: the policy says what your people may do with foreigners; their Openness says how much they actually do */
+const outPol = n => n.laws && LAWS.out.opts[n.laws.out] ? n.laws.out : (n.ai ? ({ iso: "closed", wary: "guarded", open: "open" }[dispOf(n)] || "guarded") : "guarded");
+const passiveF = n => ({ closed: .5, guarded: 1, open: 1.5 }[outPol(n)]) * (.5 + trv(n, "open") / 100); /* ×0.25 (closed, insular) to ×2.25 (open, open-minded) */
 const PERS = { aggressive: "Warlike", builder: "Builder", trader: "Merchant", zealot: "Zealous" };
 
 // region statics
@@ -1711,7 +1715,7 @@ function farmLand(n) { const c = capSet(n) || setsOf(n)[0]; if (!c) return false
 function agriOk(n) { if (n.agriOk) return true; const c = capSet(n) || setsOf(n)[0]; if (c && AGRI_HOMES.includes(W.regions[c.r].n)) { n.agriWhy = "home"; return (n.agriOk = true); } return false; }
 /* once a year a people that has met farmers may take up the idea, if its land can be farmed */
 function learnFarming(n) { if (agriOk(n) || has(n, "agriculture") || !farmLand(n)) return;
-  const f = metOf(n).filter(o => has(o, "agriculture")); if (!f.length || rnd() > 1 - Math.pow(.995, f.length)) return; /* farming spread about a kilometer a year: a century or two to reach the next people */
+  const f = metOf(n).filter(o => has(o, "agriculture")); if (!f.length || rnd() > 1 - Math.pow(1 - .005 * passiveF(n), f.length)) return; /* farming spread about a kilometer a year: a century or two to reach the next people */
   n.agriOk = true; n.agriWhy = "learned";
   if (!n.ai && n.id === G.player) (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "🌾", title: "Farmers among our neighbors", text: `Our people have seen how the ${nm(f[0])} plant seeds and harvest grain. Your elders can now talk about Agriculture.` }); }
 /* ---- Metal: the Bronze Age needs bronze-working, not just the old matters settled.
@@ -1732,11 +1736,13 @@ function learnMetal(n) { if (metalOk(n) || americasHeld(n) || scripted(n)) retur
   let why = null, from = null;
   if (!lone && METAL_HOMES.includes(home) && G.year >= -3300 && rnd() < .02) why = "home"; /* their own smiths learn to smelt copper and alloy it */
   else { const src = metOf(n).filter(o => lone ? o.era >= 2 : metalOk(o)); if (!src.length) return;
-    const ore = hasOre(n) || tradePartners(n).some(o => hasOre(o)) || lone; if (!ore) return; /* no copper or tin to work, and no one to trade for it */
-    let p = .012 * (has(n, "agriculture") ? 1 : .25) * (has(n, "husbandry") ? 1.3 : 1) * (tradePartners(n).some(o => src.includes(o)) ? 1.5 : 1); /* foragers take far longer to take it up */
-    if (rnd() > 1 - Math.pow(1 - p, src.length)) return; why = "learned"; from = src[0]; }
+    const pol = outPol(n), met = metOf(n), tp = tradePartners(n);
+    const formal = hasOre(n) || tp.some(o => hasOre(o)) || lone, swap = !formal && (pol === "open" ? met.find(o => hasOre(o) || metalOk(o)) : pol === "guarded" ? src[0] : null);
+    if (!formal && !swap) return; /* no copper or tin to work: none at home, no trade partner with it, and none swapped with neighbours */
+    let p = passiveF(n) * .012 * (has(n, "agriculture") ? 1 : .25) * (has(n, "husbandry") ? 1.3 : 1) * (tradePartners(n).some(o => src.includes(o)) ? 1.5 : 1); /* foragers take far longer to take it up */
+    if (rnd() > 1 - Math.pow(1 - p, src.length)) return; why = "learned"; from = src[0]; if (swap) n.metalSwap = nm(swap); }
   n.metal = true; n.metalWhy = why; (G.metalFirst || (G.metalFirst = {}))[home] ??= G.year;
-  if (n.id === G.player && !n.ai) (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "🔥", title: "Metalworking", text: why === "home" ? "Our smiths have learned to melt copper from green stone and harden it with tin. Bronze is within reach: once the elders have settled the old matters, a new age can begin." : `Smiths of the ${nm(from)} have shown our people how to melt copper and harden it with tin. Once the elders have settled the old matters, a new age can begin.` });
+  if (n.id === G.player && !n.ai) (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "🔥", title: "Metalworking", text: n.metalSwap && why !== "home" ? `Our people have been swapping goods with the ${n.metalSwap}, and copper now reaches us. Smiths of the ${nm(from)} have shown our people how to melt it and harden it with tin. Once the elders have settled the old matters, a new age can begin.` : why === "home" ? "Our smiths have learned to melt copper from green stone and harden it with tin. Bronze is within reach: once the elders have settled the old matters, a new age can begin." : `Smiths of the ${nm(from)} have shown our people how to melt copper and harden it with tin. Once the elders have settled the old matters, a new age can begin.` });
   else if (G.player != null && dipR(n.id, G.player).met) { log(`The ${nm(n)} have learned to work bronze.`, "🔥", -1); if (!G.metalSeen) { G.metalSeen = true; (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "🔥", title: "Bronze among our neighbors", text: `The ${nm(n)} have learned to melt copper and harden it with tin. Bronze-working can spread to peoples who know them and have copper or tin of their own, or trade for it.` }); } } }
 /* foragers: their hunting lands feed only so many, and mothers on the move space their children further apart */
 function forageLimit(n) { return turnCache("fl" + n.id, () => { const ss = setsOf(n), c = capSet(n) || ss[0]; if (!c) return 1;
@@ -2164,6 +2170,7 @@ function facTargets(n, E) {
   add("commoners", L.focus === "grow" ? 8 : 0, "Growth focus");
   add("commoners", -Math.min(12, crowded * 2), "Overcrowding");
   add("commoners", L.migr === "restrict" ? -6 : 0, "Migration restricted");
+  { const gap = Math.abs(trv(n, "open") - { closed: 0, guarded: 50, open: 100 }[outPol(n)]); add("commoners", -Math.round(Math.max(0, gap - 25) * .2), trv(n, "open") > 50 ? "Kept from foreigners" : "Foreigners let in"); } /* a policy at odds with how the people feel about foreigners */
   add("commoners", -Math.min(25, Math.round(E.over * 3)), "Overextended");
   add("elders", { faith: 15, tol: -5, sec: -22 }[L.rel], "Religion law");
   add("elders", Math.round(Math.min(18, chainLevels(n, "faith") * 1.5)), "Holy sites");
@@ -5167,9 +5174,9 @@ function panelPolicy() {
     h += `</div>`; }
   for (const lk in LAWS) {
     if (lk === "rel") continue; /* shown with the national religion */
-    if (tribal(n) && !["cons", "migr"].includes(lk)) continue; // a tribe has only a few customs
+    if (tribal(n) && !["cons", "migr", "out"].includes(lk)) continue; // a tribe has only a few customs
     const L = lawView(n, lk); if (L.tech && !has(n, L.tech)) continue;
-    if (!L.opts[n.laws[lk]]) n.laws[lk] = lk === "rp" ? ({ bal: "std", sch: "high", acad: "max" }[n.laws[lk]] || "std") : Object.keys(L.opts)[0];
+    if (!L.opts[n.laws[lk]]) n.laws[lk] = lk === "out" ? outPol(n) : lk === "rp" ? ({ bal: "std", sch: "high", acad: "max" }[n.laws[lk]] || "std") : Object.keys(L.opts)[0];
     h += `<div class="card"><h4>${L.name}</h4><div class="seg">`;
     for (const ok in L.opts) { const [nmx, tech, d] = L.opts[ok]; const un = !tech || has(n, tech); if (!un) continue;
       h += `<button class="${n.laws[lk] === ok ? "on" : ""}" data-act="law" data-l="${lk}" data-o="${ok}" ${!un || locked ? "disabled" : ""} title="${esc(d)}">${nmx}${!un ? " 🔒" : ""}</button>`; }
@@ -5677,7 +5684,7 @@ function start(data) {
   if (data && data.G && data.G.v === 2) { G = data.G; reachCache.clear(); restoreCells(); if (!G.exp) { G.exp = new Array(NR).fill(0); updateExplore(); } startPlaying(); } else showTitle();
   requestAnimationFrame(loop);
 }
-window.__c2c = { startClaim: () => startClaim(), claimPt: () => { const n = P(), r = cv.getBoundingClientRect(), sc = k => { const [x, y] = plotXY(k); return [r.left + view.x + x * view.k, r.top + view.y + y * view.k]; }, ks = claimable(n).sort((a, b) => { const A = sc(a), B = sc(b); return Math.hypot(A[0] - cw / 2, A[1] - ch * .42) - Math.hypot(B[0] - cw / 2, B[1] - ch * .42); }); return ks.length ? sc(ks[0]) : [0, 0]; }, structCov: (n, k) => structCov(n, k), healCov: n => healCov(n), toolCov: n => toolCov(n), lodQuiet: n => lodQuiet(n), deathRates: n => deathRates(n), contactDisease: (a, b) => contactDisease(a, b), healthOf: n => healthOf(n), birthWork: n => birthWork(n), birthSchool: n => birthSchool(n), eduOf: n => eduOf(n), dump: () => JSON.stringify(G), draw: () => { const t0 = performance.now(); draw(); return performance.now() - t0; }, view: () => view, setView: (k, x, y) => { view.k = k; if (x != null) centerOn(x, y, k); dirty = true; }, mergeInto: (a, b) => mergeInto(a, b), seekMerge: n => seekMerge(n), scarcity: n => scarcity(n), winChance: (n, s, k) => winChance(n, s, k), tapWorld: (x, y) => { if (!placeMode) return null; const r = foundAt(P(), setById(placeMode.from), x, y); if (r.ok) endPlace(); return r; }, carriersNeeded: n => carriersNeeded(n), waterInfra: (x, w) => waterInfra(x, w), amenOf: n => amenOf(n), waterOf: n => waterOf(n), fertility: (n) => fertility(n, econ(n)), expelGroup, addGroup, addPeople, homeShares, compatOf,  get G() { return G; }, dbg: n => ({ eraTechs: eraTechs(n.era).map(t => t.id + (has(n, t.id) ? "+" : "-")), need: eraNeed(n.era), missing: fieldsMissing(n).map(c => c.k + " " + chainHave(n, c) + "/" + chainNeed(n, c)), research: n.research, sciPts: Math.round(n.sciPts) }), load: g => { G = g; reachCache.clear(); emphCache = new Map(); }, bordersTouch, focus: (x, y, k) => centerOn(x, y, k), newGame, endTurn, aiTurn, econ, P, setsOf, terrCount, popOf, TECHS, score, ranking, dip, aiAccept, makePeace, atWar, foundCheck, foundVillage, townCheck, cityCheck, upgrade, bestVillageSpot, placeName, personName, langOfRegion, hubsOf, cityRank, cityInds, tradeReach, tradeTrust, tradeOpen, relOK, loseUnits, metDbg: n => ({ home: homeReg(n), metal: metalOk(n), src: metOf(n).filter(o => metalOk(o)).length, met: metOf(n).length, ore: hasOre(n), tradeOre: tradePartners(n).some(o => hasOre(o)), farm: has(n, "agriculture"), held: americasHeld(n), scripted: scripted(n) }) };
+window.__c2c = { startClaim: () => startClaim(), claimPt: () => { const n = P(), r = cv.getBoundingClientRect(), sc = k => { const [x, y] = plotXY(k); return [r.left + view.x + x * view.k, r.top + view.y + y * view.k]; }, ks = claimable(n).sort((a, b) => { const A = sc(a), B = sc(b); return Math.hypot(A[0] - cw / 2, A[1] - ch * .42) - Math.hypot(B[0] - cw / 2, B[1] - ch * .42); }); return ks.length ? sc(ks[0]) : [0, 0]; }, structCov: (n, k) => structCov(n, k), healCov: n => healCov(n), toolCov: n => toolCov(n), lodQuiet: n => lodQuiet(n), deathRates: n => deathRates(n), contactDisease: (a, b) => contactDisease(a, b), healthOf: n => healthOf(n), birthWork: n => birthWork(n), birthSchool: n => birthSchool(n), eduOf: n => eduOf(n), dump: () => JSON.stringify(G), draw: () => { const t0 = performance.now(); draw(); return performance.now() - t0; }, view: () => view, setView: (k, x, y) => { view.k = k; if (x != null) centerOn(x, y, k); dirty = true; }, mergeInto: (a, b) => mergeInto(a, b), seekMerge: n => seekMerge(n), scarcity: n => scarcity(n), winChance: (n, s, k) => winChance(n, s, k), tapWorld: (x, y) => { if (!placeMode) return null; const r = foundAt(P(), setById(placeMode.from), x, y); if (r.ok) endPlace(); return r; }, carriersNeeded: n => carriersNeeded(n), waterInfra: (x, w) => waterInfra(x, w), amenOf: n => amenOf(n), waterOf: n => waterOf(n), fertility: (n) => fertility(n, econ(n)), expelGroup, addGroup, addPeople, homeShares, compatOf,  get G() { return G; }, dbg: n => ({ eraTechs: eraTechs(n.era).map(t => t.id + (has(n, t.id) ? "+" : "-")), need: eraNeed(n.era), missing: fieldsMissing(n).map(c => c.k + " " + chainHave(n, c) + "/" + chainNeed(n, c)), research: n.research, sciPts: Math.round(n.sciPts) }), load: g => { G = g; reachCache.clear(); emphCache = new Map(); }, bordersTouch, focus: (x, y, k) => centerOn(x, y, k), newGame, endTurn, aiTurn, econ, P, setsOf, terrCount, popOf, TECHS, score, ranking, dip, aiAccept, makePeace, atWar, foundCheck, foundVillage, townCheck, cityCheck, upgrade, bestVillageSpot, placeName, personName, langOfRegion, hubsOf, cityRank, cityInds, tradeReach, tradeTrust, tradeOpen, relOK, loseUnits, facTargets, metDbg: n => ({ home: homeReg(n), metal: metalOk(n), src: metOf(n).filter(o => metalOk(o)).length, met: metOf(n).length, ore: hasOre(n), tradeOre: tradePartners(n).some(o => hasOre(o)), farm: has(n, "agriculture"), held: americasHeld(n), scripted: scripted(n) }) };
 const hot = window.claude?.hot;
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 })();

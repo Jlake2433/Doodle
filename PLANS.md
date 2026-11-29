@@ -359,3 +359,14 @@ Through the Bronze Age collapse (about 1000 BCE). Each stage names who acts; if 
 - Longshan: floods (2000) → Erlitou and Taosi (1950) → the Erlitou palace state (1900) → Shang (1600) → Zhou founded in the Wei valley (1100), conquers Shang at Muye (1046).
 - Majiayao → Qijia bronze culture (2200).
 - Oxus: the oases shrink (1800) → fades (1700).
+
+## Outsiders: your policy and your people's openness (built)
+
+- A new law, **Outsiders** (Closed / Guarded / Open), available from the start, tribes included. It says what your people may do with foreigners, separate from formal trade agreements.
+  - Closed: nothing is swapped across the border. Copper and tin come only from your own land or a formal trade partner.
+  - Guarded (default): copper and tin can come from any neighbour you've met who already works bronze.
+  - Open: from any neighbour you've met who has ore or works bronze.
+- How much actually happens depends on your people's **Openness** trait (Insular 0 to Open 100), which drifts with contact, trade and newcomers. Learning metal and farming from neighbours runs at policy (Closed ×0.5, Guarded ×1, Open ×1.5) × (0.5 + Openness/100): from ×0.25 to ×2.25. A formal trade partner still adds ×1.5.
+- A policy at odds with how your people feel makes the commoners unhappy: Closed on an open people ("Kept from foreigners") or Open on an insular one ("Foreigners let in"), up to −15 mood. Guarded rarely matters.
+- AI peoples use their attitude toward outsiders: keeps to itself → Closed, wary → Guarded, friendly → Open, with their own Openness on top.
+- When metal reaches you through your people's own swapping, the popup says so.
