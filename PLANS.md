@@ -371,3 +371,12 @@ Through the Bronze Age collapse (about 1000 BCE). Each stage names who acts; if 
 - Over time your people grow used to the policy: it pulls their Openness target 20 points toward it (Closed down, Open up), and the trait drifts there at its usual pace (a few decades), so the unhappiness fades.
 - AI peoples use their attitude toward outsiders: keeps to itself → Closed, wary → Guarded, friendly → Open, with their own Openness on top.
 - When metal reaches you through your people's own swapping, the popup says so.
+
+## Research by sector (not built yet): what neighbours can teach you
+
+Agreed design, to be built into the research-by-sector overhaul (not onto the current research list). Today every technology a bordering, trading or allied neighbour knows is up to 60% cheaper, nukes included; that changes to this:
+
+- **Common knowledge** (everyday know-how anyone can see and copy) can be **picked up outright** through your people's own contact, as farming is now, at the Outsiders policy × Openness rate. Examples: most Stone Age matters (fire, tools, snares, pottery, weaving, bows, canoes, herding…), Agriculture, the Wheel, Sailing, Drains.
+- **Learned knowledge** (needs teachers, practice or materials) is never picked up, but is **cheaper to research** when neighbours know it (up to 60%, as now). Formal agreements (alliances, trade pacts) only make it cheaper too, never free. Examples: Masonry, Writing, Mathematics, Currency, Construction, Astronomy, Navigation, Printing, medicine, and ideas like Monarchy, Philosophy, Republic, Democracy.
+- **Guarded knowledge** (the cutting edge of its age, kept close) gets **no help from neighbours**: full cost. Examples: Bronze Working, Iron Working, Chivalry, Gunpowder, Rifling, Steam, Combustion, Flight, Fission, Rocketry, Computers, Robotics. (Learning metalworking from neighbours, as now, only lets you enter the Bronze Age.)
+- **The means to handle it:** you can only pick up or get help with something whose prerequisites you already have, and only from your own age or earlier: a Stone Age people gets nothing from a neighbour's iron, and nobody gets muskets without gunpowder and metalworking.
