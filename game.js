@@ -340,7 +340,7 @@ function techLearned(n, t, how) { n.techs.push(t.id);
     if (!n.ai) { const st = discoveryStory(n, t); log(`Discovered ${t.name}! ${t.desc}`, "💡"); (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "💡", title: t.name, text: `${st} ${t.desc}` }); hist(n, "💡", st); }
     if (t.id === "mars") victory(n, "science");
 }
-function learnDisc(n, d, how) { const L = discLv(n, d.id) + 1; (n.disc || (n.disc = {}))[d.id] = L; G.sv++;
+function learnDisc(n, d, how) { const L = discLv(n, d.id) + 1; (n.disc || (n.disc = {}))[d.id] = L;
   if (d.tech && L === 1 && !has(n, d.tech)) { techLearned(n, TECH[d.tech], how); return; }
   if (!n.ai) { const nm1 = discName(d, L); log(`${how === "seen" ? "Picked up from neighbours" : "Discovered"}: ${nm1}. ${d.ds[Math.min(d.ds.length, L) - 1]}`, RSECS[d.sec].icon);
     if (how === "seen") (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: RSECS[d.sec].icon, title: nm1, text: `Our people have picked this up from neighbours who know it. ${d.ds[Math.min(d.ds.length, L) - 1]}` }); } }
@@ -1120,7 +1120,7 @@ let sampler = document.createElement("canvas").getContext("2d"); /* for point-in
 // 1 map unit is roughly 24 km. A village of 50 people works about 5 km of land.
 // how far settlers will walk (or row) from their old home to found a new village
 const settleRange = (n, directed) => (2 + .5 * (n ? n.era : 0) + (n && has(n, "wheel") ? .5 : 0)) * (directed ? 2 : 1) * (projDone(n, "trails") ? 1.3 : 1);
-function overLand(ax, ay, bx, by) { if (!sampler) sampler = document.createElement("canvas").getContext("2d"); const lp = getLandPath(), steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / .35)); for (let i = 1; i < steps; i++) if (!sampler.isPointInPath(lp, ax + (bx - ax) * i / steps, ay + (by - ay) * i / steps, "evenodd")) return false; return true; }
+function overLand(ax, ay, bx, by, st = .35) { if (!sampler) sampler = document.createElement("canvas").getContext("2d"); const lp = getLandPath(), steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / st)); for (let i = 1; i < steps; i++) if (!sampler.isPointInPath(lp, ax + (bx - ax) * i / steps, ay + (by - ay) * i / steps, "evenodd")) return false; return true; }
 function samplePoint(ri, nearPt, owner = -1, maxD = 40, needLand = false) {
   const S = W.regions[ri];
   if (!sampler) sampler = document.createElement("canvas").getContext("2d");
@@ -2186,7 +2186,7 @@ function workProjects(n) { // each settlement's builders work through its own qu
       if (x.cond < 35) decay(n, x); }
     x.waitMat = false;
     /* builders finish everything that fits this season, in order; a big job that doesn't fit soaks up whatever time is left over */
-    const fin = it => { if (it.repeat) { x.b[it.id] = (x.b[it.id] || 0) + 1; if (!n.ai) G.bv = (G.bv || 0) + 1; if (it.id === "hut") hutGrow(x); if (it.tier && !n.ai) log(`${x.name} has a new ${it.one}. ${it.d}`, it.icon); }
+    const fin = it => { if (it.repeat) { x.b[it.id] = (x.b[it.id] || 0) + 1; /* (not a reason to redo the world's borders and caches) */ if (it.id === "hut") hutGrow(x); if (it.tier && !n.ai) log(`${x.name} has a new ${it.one}. ${it.d}`, it.icon); }
       else { P0.done[it.id] = 1; G.sv++; if (!n.ai) log(`The builders of ${x.name} finished the ${it.name.toLowerCase()}. ${it.d}`, it.icon); } };
     for (let i = 0; i < x.pq.length && hrs > 1e-9 && guard++ < 200;) {
       const it = itemOf(x.pq[i]); if (!it || (!it.repeat && P0.done[it.id])) { x.pq.splice(i, 1); continue; }
@@ -2607,11 +2607,12 @@ const travelF = n => ({ closed: (1 - (DX(n) ? DX(n).enfB : .3)) * .5, guarded: 1
 function travelRoutes(a, meet) { if (rnd() > .25) return; /* each people's routes are looked at about every 4 years (at 4x the chance) to keep turns quick */ const ca = capSet(a) || setsOf(a)[0]; if (!ca) return; const fa = travelF(a), seen = new Set();
   const pool = []; for (const b of metOf(a)) for (const c of metOf(b)) pool.push([c, 4]);
   if (rnd() < .25) for (const x of nearSets(ca.x, ca.y, TRAVEL_R)) { const c = G.nations[x.o]; if (c && c.alive && c !== a) pool.push([c, TRAVEL_WILD * 16]); } /* across open country, off the known paths: looked at even more rarely */
-  for (const [c, w] of pool) { if (c === a || seen.has(c.id)) continue; seen.add(c.id); if (dipR(a.id, c.id).met) continue;
+  let tries = 0;
+  for (const [c, w] of pool) { if (tries >= 3) break; /* a few journeys a check, at most */ if (c === a || seen.has(c.id)) continue; seen.add(c.id); if (dipR(a.id, c.id).met) continue;
     const cc = capSet(c) || setsOf(c)[0]; if (!cc) continue; const d = Math.hypot(cc.x - ca.x, cc.y - ca.y); if (d > TRAVEL_R + (DX(a) ? DX(a).reach : 0)) continue;
     if (rnd() > .02 * w * (fa + travelF(c))) continue; /* about a 2-3% chance a year along each known route, far less across open country */
-    if (!overLand(ca.x, ca.y, cc.x, cc.y) && !(d < TRAVEL_SEA && [a, c].some(o => has(o, "boats") || has(o, "sailing")))) continue; /* across water only on short crossings, by boat */
-    meet(a, c);
+    tries++; if (!overLand(ca.x, ca.y, cc.x, cc.y, 1.2) && !(d < TRAVEL_SEA && [a, c].some(o => has(o, "boats") || has(o, "sailing")))) continue; /* across water only on short crossings, by boat */
+    meet(a, c); tries = 3; /* one new acquaintance a check */
     const me = G.nations[G.player]; if (me && (a === me || c === me) && !G.travelSeen) { G.travelSeen = true; const o = a === me ? c : a;
       (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: "🧭", title: "Travellers from afar", text: a === me ? `Some of our people followed the paths of our neighbours far beyond our lands and came upon the ${nm(o)}.` : `Travellers have come to us from far away along our neighbours' paths: the ${nm(o)}.` }); } } }
 function updateContacts(part) {
