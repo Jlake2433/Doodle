@@ -324,7 +324,7 @@ function discOpen(n, d) { return d.era <= n.era && discLv(n, d.id) < discMax(d) 
 const discName = (d, L) => d.names[Math.min(d.names.length, Math.max(1, L)) - 1];
 /* neighbours who know it make learned and common things cheaper; guarded things get no help */
 function discHelp(n, d, L) { if (d.kind === "G") return 0; let w = 0; for (const x of knowledgeLinks(n)) if (discLv(x.o, d.id) >= L || (d.tech && L === 1 && has(x.o, d.tech))) w += x.w; return Math.min(.6, .15 * w); }
-function discCost(n, d, L = discLv(n, d.id) + 1) { const base = d.ms ? TECH[d.tech].cost : TECH_BASE[d.era] * .07; return Math.max(1, Math.round(base * Math.pow(1.5, L - 1) * (1 - discHelp(n, d, L)))); }
+function discCost(n, d, L = discLv(n, d.id) + 1) { const base = d.ms ? TECH[d.tech].cost : TECH_BASE[d.era] * .3; /* the Bronze Age lasted about 2,000 years even for the first peoples */ return Math.max(1, Math.round(base * Math.pow(1.5, L - 1) * (1 - discHelp(n, d, L)))); }
 const secOpen = (n, s) => DISCS.some(d => d.sec === s && d.era <= n.era);
 function secWeights(n) { if (!n.secW) n.secW = {}; for (const s in RSECS) if (n.secW[s] == null) n.secW[s] = 1;
   if (n.ai && !n.secAI) { n.secAI = true; const P = n.pers, w = n.secW; if (P === "aggressive") w.war = 3; if (P === "trader") { w.trade = 3; w.craft = 1.5; } if (P === "builder") { w.build = 2; w.craft = 2; w.farm = 1.5; } if (P === "zealot") w.faith = 3; if (n.cul === "scholarly") w.know = 3; }
@@ -3788,7 +3788,7 @@ function aiTurn(n) {
     const ratioA = ({ aggressive: 1.3, builder: .7, trader: .6, zealot: .9 }[n.pers] || .8) * (wars.length ? 1.6 : 1), wantA = Math.min(maxArmy(n), Math.ceil(sizeOf(n) * ratioA + 1));
     B0.qual = n.pers === "aggressive" ? 20 : n.cul === "martial" ? 30 : 15;
     B0.mil = clamp(Math.ceil(wantA * unitUpkeep(n) * (want > 1.1 ? 1.1 : 1) / (g * (1 - B0.qual / 100)) * 100), 2, 80); B0.res = RP_PCT[n.laws.rp] || 15;
-    B0.prod = n.pers === "builder" ? 8 : 4; B0.travel = n.pers === "trader" ? 6 : 2; B0.sub = 3; B0.prop = 0;
+    B0.prod = n.pers === "builder" ? 20 : 12; /* building across their lands comes out of this */ B0.travel = n.pers === "trader" ? 6 : 2; B0.sub = 3; B0.prop = 0;
     const wl = n.era >= 5 ? 2 : n.era >= 3 ? 1 : 0; B0.inc = Math.min(wl, welfareMax(n, "inc")); B0.health = Math.min(wl + (n.era >= 6 ? 1 : 0), welfareMax(n, "health"));
     if (n.gold < 0 && E.goldNet < 0) { B0.prod = B0.travel = B0.sub = 0; B0.inc = Math.max(0, B0.inc - 1); B0.health = Math.max(0, B0.health - 1); B0.res = Math.max(3, B0.res - 7); }
     { const gap = welfareGap(n, "inc") + welfareGap(n, "health"); if (gap > .1) B0.prop = clamp(Math.round(gap * (n.pers === "zealot" || n.pers === "aggressive" ? 8 : 4) * (1 + eduOf(n) / 25)), 0, 40); } }
