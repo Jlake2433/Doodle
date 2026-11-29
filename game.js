@@ -370,12 +370,13 @@ function dfx0(n) { return (() => { const D = n.disc || {}, L = id => D[id] || 0,
   f.tax *= .9 + .04 * !!L("tallies") + .04 * !!L("census") + .05 * !!L("taxmen") + .04 * !!L("tribute"); /* taxes are only collected as far as you can count and reach them */
   f.sci *= 1 + .05 * !!L("libraries") + .05 * L("scribal");
   f.admin += 2 * !!L("relays") + 2 * L("scribal") + 6 * !!L("provinces") + 1 * !!L("horses") + 1 * L("roads") + 1 * !!L("writing");
-  f.enfB = Math.min(1, .3 + .4 * !!L("borderwatch") + .3 * !!L("census")); /* how well borders are held: Migration and Outsiders laws */
+  f.enfB = Math.min(1, .3 + .4 * !!L("borderwatch") + .3 * !!L("census") + .15 * ordLv(n, "posts")); /* how well borders are held: Migration and Outsiders laws */
   f.levy *= .9 + .1 * !!L("levies") + .05 * !!L("census");
   /* war */
   f.pow *= 1 + .1 * L("bronzearms") + .05 * !!L("armour") + .06 * L("drill") + .12 * flat * !!L("chariots") + .06 * !!L("compbow") + .04 * !!L("camps") + .05 * !!L("siege") + .05 * !!L("guard");
   f.def += .25 * L("walls") + .05 * !!L("borderwatch") + .05 * !!L("signals");
-  f.war *= (L("woundcare") ? .8 : 1) * (L("armour") ? .9 : 1) * (L("borderwatch") ? .85 : 1);
+  f.war *= (L("woundcare") ? .8 : 1) * (L("armour") ? .9 : 1) * (L("borderwatch") ? .85 : 1) * (1 - .07 * ordLv(n, "posts"));
+  f.def += .03 * ordLv(n, "posts"); f.trade *= 1 + .05 * ordLv(n, "roads"); f.admin += 2 * ordLv(n, "roads"); f.travel *= 1 + .1 * ordLv(n, "roads");
   /* health */
   f.child *= (L("wells") ? .95 : 1) * (L("pharmacy") ? .95 : 1) * (L("medtexts") ? .97 : 1); f.urban *= L("streets") ? .9 : 1; f.spread *= (L("isolation") ? .85 : 1) * (L("vet") ? .9 : 1);
   f.sight += .3 * !!L("horses"); f.cap += .05 * !!L("vaults") + .05 * dry * !!L("mudbrick") + .05 * !!L("cisterns");
@@ -2150,6 +2151,23 @@ const GOALS = {
   holy:     { name: "Holy place", icon: "🛕", fam: "culture", tech: "mysticism", line: "stab", tabs: ["spirit"], bld: ["shrine", "cathedral"], chain: "faith", d: "Shrines, temples and pilgrims: calmer people, and the elders and priests are pleased." },
   learning: { name: "Seat of learning", icon: "📜", fam: "culture", tech: "writing", line: "sci", bld: ["library", "academy", "observatory", "university"], chain: "sci", d: "Scribes and scholars: more research." },
   govseat:  { name: "Seat of government", icon: "👑", fam: "culture", tech: "tribal", line: "admin", bld: ["road"], chain: "admin", d: "Officials and records: more settlements can be run." } };
+/* ---- national orders: works you order for the whole people, built over a few years ---- */
+const NAT_ORD = {
+  fields: { name: "Clear farmland", icon: "🌱", tech: "agriculture", max: 5, years: 4, g: 0, m: 25, d: "Woods cleared and land broken for new fields: more food." },
+  posts:  { name: "Border posts", icon: "🗼", tech: "borderwatch", max: 3, years: 3, g: 20, m: 30, d: "Posts along your frontier: your Migration and Outsiders laws hold better, raiders are caught sooner, and the frontier is easier to defend." },
+  roads:  { name: "Roads between towns", icon: "🛤️", tech: "wheel", max: 3, years: 5, g: 30, m: 40, d: "Roads joining your towns: more trade, more settlements can be run, and travellers get further." } };
+const ordLv = (n, k) => (n.ord && n.ord[k] && n.ord[k].lv) || 0;
+const ordBusy = (n, k) => !!(n.ord && n.ord[k] && n.ord[k].left > 0);
+const ordCost = (n, k) => { const o = NAT_ORD[k], sz = Math.max(1, setsOf(n).length), f = Math.pow(1.5, ordLv(n, k)) * (.6 + .4 * Math.sqrt(sz)) * Math.pow(1.4, n.era); return { g: tribal(n) ? 0 : Math.round(o.g * f), m: Math.round(o.m * f) }; };
+const ordOk = (n, k) => { const o = NAT_ORD[k]; return (!o.tech || has(n, o.tech)) && ordLv(n, k) < o.max && !ordBusy(n, k); };
+function orderNat(n, k) { if (!ordOk(n, k)) return false; const c = ordCost(n, k); if (n.gold < c.g || n.mat < c.m) return false; n.gold -= c.g; n.mat -= c.m; const st = (n.ord || (n.ord = {}))[k] || (n.ord[k] = { lv: 0, left: 0 }); st.left = NAT_ORD[k].years; return true; }
+function stepOrders(n) { if (!n.ord) n.ord = {}; for (const k in n.ord) { const st = n.ord[k]; if (st.left > 0 && --st.left <= 0) { st.lv++; G.sv++; if (!n.ai) log(`${NAT_ORD[k].icon} ${NAT_ORD[k].name}: level ${st.lv} finished. ${NAT_ORD[k].d}`, NAT_ORD[k].icon); } }
+  if (n.ai && !scripted(n) && rnd() < .15 * (n.aiSkill == null ? 1 : n.aiSkill)) for (const k of ["fields", "posts", "roads"]) if (ordOk(n, k)) { const c = ordCost(n, k); if (n.gold > c.g * 2 && n.mat > c.m * 2) { orderNat(n, k); break; } } }
+function natOrdersHTML(n) { const ks = Object.keys(NAT_ORD).filter(k => { const o = NAT_ORD[k]; return !o.tech || has(n, o.tech); }); if (!ks.length) return "";
+  let h = `<h5 class="psec">🏛️ National orders</h5><p class="small muted">Works you order for the whole people. They take a few years to finish.</p><div class="card">`;
+  for (const k of ks) { const o = NAT_ORD[k], L = ordLv(n, k), busy = ordBusy(n, k), c = ordCost(n, k), can = ordOk(n, k) && n.gold >= c.g && n.mat >= c.m;
+    h += `<div class="ln"><span>${o.icon} <b>${esc(o.name)}</b> <small class="muted">level ${L}/${o.max}</small><br><small class="muted">${esc(o.d)}</small></span>${busy ? `<span class="small">Under way · ${n.ord[k].left} yr${n.ord[k].left === 1 ? "" : "s"}</span>` : L >= o.max ? '<b class="good">✓ Done</b>' : `<button class="btn small" data-act="natord" data-k="${k}" ${can ? "" : "disabled"}>Order (${c.g ? fmt(c.g) + " 🪙 " : ""}${fmt(c.m)} 🪵)</button>`}</div>`; }
+  return h + `</div>`; }
 const CAMP_TO = { hunt: "bread", tools: "crafts", warcamp: "fortress" }; /* when a tribe becomes a state, its camps carry on as the nearest kind of place */
 function goalOf(n, x) { let k = x.goal; if (!k || !GOALS[k]) return null; if (GOALS[k].camp && !tribal(n)) { k = x.goal = CAMP_TO[k]; } return GOALS[k]; }
 const goalOk = (n, x, k) => { const g = GOALS[k]; return !!g && (!g.tech || has(n, g.tech)) && (!g.coast || onCoast(x)) && (tribal(n) ? !!g.tabs : !!g.bld); };
@@ -2336,6 +2354,7 @@ function econ0(n) {
   { const w = WORK_OUT[(n.cus || {}).work] || 1; food *= w; mat *= w; tax *= w; sci *= w; }
   { const fx = founderFx(n); if (fx) { sci *= 1 + (fx.sci || 0); food *= 1 + (fx.food || 0); } } /* a founder at work */
   { const sk = skillOf(n); food *= 1 + .15 * sk; mat *= 1 + .15 * sk; } /* prestige: skilled hunters, farmers and craftsmen */ /* more hands at work: more output (and fewer children) */
+  food *= 1 + .04 * ordLv(n, "fields"); /* farmland you cleared */
   { const X = DX(n); if (X) { food *= X.food; mat *= X.mat; tax *= X.tax; sci *= X.sci; } if (L.gran === "state") tax *= .95; if (L.taxk === "head") tax *= 1.08; if (L.rule === "law") tax *= 1.03; } /* state granaries cost gold to fill; a head tax is easy to collect; rule of law brings trust */ /* what your discoveries do in the fields, workshops and counting houses */
   food *= secMult(n, "agri"); tax *= secMult(n, "constr") * (1 + .05 * (secF(n, "mach") - 1)); mat *= secMult(n, "mining") * secMult(n, "mach") * secMult(n, "oil"); sci *= secMult(n, "elec");
   for (const k in n.fields || {}) if (FIELDS[k]) bUp += fieldUp(FIELDS[k]) * n.fields[k];
@@ -3342,7 +3361,7 @@ function processNation(n) {
   const HM = healthOf(n), birthE = birthLife(n, sr) * birthWork(n) * birthSchool(n), deathE = HM.d, heal = TB && roleOpen(n, "healer") ? 1 - .06 * healCov(n) : 1, hb = TB ? 1 : 1 - .02 * bud(n).health;
   const wg = 1 - .3 * (1 - warGrowth(n));
   const rebound = n.ancCap ? 1 + .5 * clamp(1 - popOf(n) / n.ancCap, 0, .6) : 1; /* a land emptied by hard times fills back up: more children survive */
-  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); pickUpCommon(n); stepGoals(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
+  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); pickUpCommon(n); stepGoals(n); stepOrders(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
   const forage = TB && !has(n, "agriculture") ? .82 * forageLimit(n) : 1;
   let bornY = 0, diedY = 0, dCh = 0, dAc = 0, dWa = 0, dOl = 0; const DR = deathRates(n);
   for (const s of sets) {
@@ -5152,6 +5171,7 @@ function panelProduction(n) {
       for (const it of gw) { const done = P0.done[it.id], qa = setsOf(n).some(y => y.pq && y.pq.includes(it.id));
         h += `<div class="ln"><span>${it.icon} <b>${esc(it.name)}</b><br><small class="muted">${esc(it.d)}</small></span>${done ? '<b class="good">✓ Built</b>' : qa ? '<span class="small">Under way</span>' : `<button class="btn small" data-act="pbuild" data-k="${it.id}" ${n.mat >= it.mat ? "" : "disabled"}>Order (${it.mat} 🪵)</button>`}</div>`; }
       h += `</div>`; } }
+  h += natOrdersHTML(n);
   /* the settlement's upkeep and borders, out of the way */
   { const cd = Math.round(x.cond == null ? 100 : x.cond), us = Math.round((x.upShare || 0) * 100), cv = x.upCov == null ? 1 : x.upCov;
     h += `<details class="card pcol" data-pk="u" ${prodOpen.has("u") ? "open" : ""}><summary><span>🧱 <b>Upkeep</b></span><span class="psum ${cd < 35 ? "bad" : cd < 70 ? "warn" : ""}">Condition ${cd}%</span></summary>
@@ -5169,7 +5189,7 @@ function panelProduction(n) {
 function panelDevelop() {
   if (tribal(P()) && !resOpen(P())) return panelProduction(P());
   if (!resOpen(P())) return ph("Develop", "") + `<p class="note">Your people don't have trades or fields of work yet.</p>`;
-  const n = P(); let h = ph("Develop", "Set up fields, then expand them. Level 3 opens the next stage.");
+  const n = P(); let h = ph("Develop", "Set up fields, then expand them. Level 3 opens the next stage.") + natOrdersHTML(n);
   const miss = fieldsMissing(n);
   if (miss.length && n.era < 7) h += `<p class="note">To enter the ${ERAS[n.era + 1]}, each field needs ${2 + 2 * n.era} levels (or all its unlocked stages full). Still short: ${miss.map(c => `${c.icon} ${esc(c.name)} ${chainHave(n, c)}/${chainNeed(n, c)}`).join(", ")}.</p>`;
   h += `<p class="small muted">Tip: tap one of your cities on the map to make it emphasize a field. Your capital can do this as soon as it's a town.</p>`;
@@ -5544,6 +5564,7 @@ panel.addEventListener("click", e => {
     case "pbuild": { const P0 = prodState(n), it = itemOf(b.dataset.k), x = setById(n.cap) || setsOf(n)[0]; if (!x || !it || it.repeat) break; sb(x); /* great works: ordered nationally, raised by the capital's builders */
       if (P0.done[it.id] || setsOf(n).some(y => y.pq && y.pq.includes(it.id)) || n.mat < it.mat) break; n.mat -= it.mat; x.pq.unshift(it.id);
       toast(`${it.icon} ${it.name} ordered`); hud(); refresh(); break; }
+    case "natord": { if (orderNat(n, b.dataset.k)) { toast(`${NAT_ORD[b.dataset.k].icon} ${NAT_ORD[b.dataset.k].name} ordered`); hud(); } refresh(); break; }
     case "goal": { const x = setById(prodSet); if (!x) break; setGoal(n, x, b.dataset.k || null); refresh(); break; }
     case "bshare": { const x = setById(prodSet); if (!x) break; x.bsh = +b.dataset.k; G.bv = (G.bv || 0) + 1; refresh(); break; }
     case "pdel": { const x = setById(prodSet); if (!x) break; const i = +b.dataset.k, c = Math.max(1, +b.dataset.c || 1), id = x.pq[i], it = itemOf(id); x.pq.splice(i, c); if (x.qpId && !x.pq.includes(x.qpId)) { x.qp = 0; x.qpId = null; } if (it && !it.repeat) n.mat += it.mat; refresh(); break; }

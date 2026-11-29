@@ -572,3 +572,11 @@ Replaces per-settlement buildings and the Stone Age tribal works (one system for
 - **Changing a goal:** to another goal of the same family keeps 70% of the specialisation (a lateral change, such as an oil town turned tech hub); to another family starts again from 0.
 - A city's goal is also the field it pushes ahead (replaces the old city emphasis), once 30% specialised.
 - AI peoples set goals by their land and character.
+
+## National orders (built)
+
+Works you order for the whole people (Production tab in the Stone Age, Develop tab after), built over a few years with materials (and gold once you're a state); each level costs 1.5× the last and more for a bigger people:
+- Clear farmland (Agriculture, 5 levels, 4 years each): +4% food per level.
+- Border posts (Border watch, 3 levels, 3 years): border holding +15% per level (Migration and Outsiders laws), raid deaths −7%, frontier defence +0.03.
+- Roads between towns (the Wheel, 3 levels, 5 years): trade +5%, +2 settlements you can run, travel +10% per level.
+AI peoples order them now and then when they can afford it.
