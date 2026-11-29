@@ -1905,15 +1905,36 @@ let tcT = -1, tcS = -1, tcB = -1, tcMap = new Map(); /* per-turn cache for value
 function turnCache(id, f) { if (tcT !== G.turn || tcS !== G.sv || tcB !== (G.bv || 0)) { tcT = G.turn; tcS = G.sv; tcB = G.bv || 0; tcMap = new Map(); } let v = tcMap.get(id); if (v === undefined) { v = f(); tcMap.set(id, v); } return v; }
 function structCov(n, k) { if (n && n.simple && tribal(n)) return k === "hut" ? lifeOf(n) : itemOpen(n, itemOf(k)) ? lifeOf(n) * ((n.aiSkill == null ? 1 : n.aiSkill) < .7 ? .7 : 1) : 0; /* what a people can build, it mostly has; what it can't yet, it lacks */ if (n && tribal(n)) return turnCache("sc" + n.id + k, () => structCov0(n, k)); return 1; }
 function structCov0(n, k) { if (!n || !tribal(n)) return 1; let d = 0, h = 0; for (const x of setsOf(n)) { const nd = needAt(n, x, k); d += nd; h += Math.min(nd, builtAt(x, k)); } return d > 0 ? h / d : 1; }
-const builderHoursAt = (n, x) => x.pop * (tribal(n) ? timeShare(n, "build") : 0) * BUILDER_HOURS * (builtAt(x, "knap") ? 1.1 : 1) * toolF(n, .25) * (has(n, "rope") ? 1.05 : 1) * (has(n, "sledges") ? 1.05 : 1) * (1 + thinkB(n, "build"));
-const builderHours = n => setsOf(n).reduce((a, x) => a + builderHoursAt(n, x), 0);
+const builderHoursLoc = (n, x) => x.pop * (tribal(n) ? timeShare(n, "build") : 0) * BUILDER_HOURS * (builtAt(x, "knap") ? 1.1 : 1) * toolF(n, .25) * (has(n, "rope") ? 1.05 : 1) * (has(n, "sledges") ? 1.05 : 1) * (1 + thinkB(n, "build"));
+/* your builders' time is pooled and shared out among your settlements by the share you give each (by default, by their size) */
+const bShare = x => x.bsh == null ? 1 : x.bsh;
+function builderHoursAt(n, x) { if (n.ai) return builderHoursLoc(n, x);
+  const m = turnCache("bh" + n.id, () => { const ss = setsOf(n); let tot = 0, w = 0; for (const y of ss) { tot += builderHoursLoc(n, y); w += y.pop * bShare(y); } const r = new Map(); for (const y of ss) r.set(y.id, w > 0 ? tot * y.pop * bShare(y) / w : 0); return r; });
+  return m.get(x.id) || 0; }
+const builderHours = n => setsOf(n).reduce((a, x) => a + builderHoursLoc(n, x), 0);
 const itemOpenAt = (n, x, it) => itemOpen(n, it) && (!it.tier || x.t >= it.tier) && (!it.coastal || onCoast(x)) && (!it.water || onWater(x));
 /* upkeep: everything built, and every stretch of claimed border, needs builders' time and materials to keep standing */
 const MAT_H = 6e-4; /* materials used per builder-day of building or upkeep */
 function upkeepAt(n, x) { let h = 0; const sz = clamp(x.pop / 150, .2, 1); /* a small camp's families patch their own huts; upkeep grows as places grow */ for (const k in x.b || {}) if (STRUCTS[k]) h += x.b[k] * STRUCTS[k].hours * .04; h += (x.exp || 0) * 15 * (1 + x.t);
   if (x.id === n.cap && n.prod && n.prod.done) for (const g of GREAT) if (n.prod.done[g.id]) h += g.hours * .02; return h * sz * (has(n, "wattle") ? .8 : 1); }
+/* each settlement decides for itself what to build next, by what it lacks most: homes and water first, then food stores and comforts,
+   defences where raiders threaten, nice-to-haves last. The people's leaders (you, or an AI people's) only set how much each place gets
+   and order the great national works */
+const URGENT = { hut: 1.6, water: 1.5, cistern: 1.5, aqueduct: 1.5, field: 1.4, hearth: 1.2, hides: 1.2, pit: 1.1 };
+function planWorks(n, x, skill = 1, great = true) { const P0 = prodState(n); sb(x);
+  const cap = Math.max(1, builderHoursAt(n, x) * 2.4 * skill); let qd = x.pq.reduce((a, id) => a + ((itemOf(id) || {}).hours || 0), 0) - (x.qp || 0);
+  if (qd > cap * .5) return; /* plenty still under way */
+  const threat = metOf(n).some(o => { const d = dipR(n.id, o.id); return d.war || d.rel < -20; }); /* raiders about: walls and lookouts matter */
+  for (let tries = 0; tries < 6 && qd < cap; tries++) { let best = null, bs = 0;
+    for (const k in STRUCTS) { const it = itemOf(k); if (!itemOpenAt(n, x, it)) continue; const d = needAt(n, x, k); if (!d) continue;
+      const w = it.tab === "defense" ? (threat ? 1.2 : .25) : it.opt ? .35 : URGENT[k] || 1;
+      const sh = (1 - (builtAt(x, k) + x.pq.filter(q => q === k).length) / d) * w; if (sh > bs) { bs = sh; best = k; } }
+    if (best) { x.pq.push(best); qd += STRUCTS[best].hours; } else break; }
+  if (x.pq.length || !great) return;
+  if (x.id === n.cap) { const g = GREAT.find(q => !P0.done[q.id] && itemOpen(n, q) && n.mat >= q.mat && !x.pq.includes(q.id)); if (g && rnd() < pr(.3)) { n.mat -= g.mat; x.pq.push(g.id); } } }
 function workProjects(n) { // each settlement's builders work through its own queue, one thing at a time
   if (!tribal(n)) return; const P0 = prodState(n);
+  if (!n.ai) for (const x of setsOf(n)) planWorks(n, x, 1, false); /* your villages choose their own works; the great works are yours to order */
   for (const x of setsOf(n)) { sb(x); let hrs = builderHoursAt(n, x) * STEP, guard = 0;
     /* upkeep comes first: builders' time, and materials from your stores */
     { const up = upkeepAt(n, x) * STEP, hU = Math.min(hrs, up), mN = hU * MAT_H * .3, /* repairs use a third of the materials new building does */ mU = Math.min(Math.max(0, n.mat), mN); n.mat -= mU; hrs -= hU;
@@ -3482,13 +3503,7 @@ function aiTurn(n) {
   else if (n.pers === "trader" && has(n, "currency")) n.laws.focus = "com";
   else if (n.laws.focus === "grow" && n.era > 0) n.laws.focus = "bal"; }
   if (tribal(n)) { const P0 = prodState(n);
-    if (!n.simple && rnd() < n.aiSkill) for (const x of setsOf(n)) { if ((G.turn + x.id) % 2) continue; /* each village plans every other season */ sb(x); const cap = Math.max(1, builderHoursAt(n, x) * 2.4 * n.aiSkill); let qd = x.pq.reduce((a, id) => a + ((itemOf(id) || {}).hours || 0), 0) - (x.qp || 0);
-     if (qd > cap * .5) continue; /* plenty still queued */
-     for (let tries = 0; tries < 6 && qd < cap; tries++) { let best = null, bs = 0;
-      for (const k in STRUCTS) { const it = itemOf(k); if (!itemOpenAt(n, x, it)) continue; const d = needAt(n, x, k); if (!d) continue; const sh = (1 - (builtAt(x, k) + x.pq.filter(q => q === k).length) / d) * (STRUCTS[k].opt ? .35 : 1); if (sh > bs) { bs = sh; best = k; } } /* needs before nice-to-haves */
-      if (best) { x.pq.push(best); qd += STRUCTS[best].hours; } else break; }
-      if (x.pq.length) continue;
-      else if (x.id === n.cap) { const g = GREAT.find(q => !P0.done[q.id] && itemOpen(n, q) && n.mat >= q.mat && !x.pq.includes(q.id)); if (g && rnd() < pr(.3)) { n.mat -= g.mat; x.pq.push(g.id); } } }
+    if (!n.simple && rnd() < n.aiSkill) for (const x of setsOf(n)) { if ((G.turn + x.id) % 2) continue; /* each village plans every other season */ planWorks(n, x, n.aiSkill); }
     const nearRival = setsOf(n).some(x => nearSets(x.x, x.y, 5).some(o => o.o !== n.id));
     if (Math.floor((G.month || 0) / 3) === 0 && rnd() < (n.aiSkill == null ? 1 : n.aiSkill)) aiClaim(n); }  if (tribal(n)) { const t = timeOf(n), war = wars.length || n.pers === "aggressive";
     const ag = has(n, "agriculture");
@@ -4835,54 +4850,29 @@ function panelProduction(n) {
     if (coldOf(x) >= .15) chips.push(["🔥", pc(am.warmth), cls(am.warmth), "Warmth"]);
     chips.push(["🩺", pc(am.health), cls(am.health), "Health"], ["🪘", pc(am.joy), cls(am.joy), "Gathering"], ["🧱", `${cd}%`, cd < 35 ? "bad" : cd < 70 ? "warn" : "good", "Condition"]);
     h += `<div class="pneeds">${chips.map(([i, v, c, t]) => `<span class="pchip ${c}" title="${t}">${i} ${v}</span>`).join("")}</div>`; }
-  /* the builders */
-  { const cur = x.pq.length ? itemOf(x.pq[0]) : null, bf = Math.round(x.pop * timeShare(n, "build")), us = Math.round((x.upShare || 0) * 100);
-    h += `<div class="card pbld">`;
-    if (cur) { const groups = []; x.pq.forEach((id, i) => { const g = groups[groups.length - 1]; if (g && g.id === id) g.c++; else groups.push({ id, i, c: 1 }); });
-      let left = H, done = {}, total = 0; const pi = x.qpId ? x.pq.indexOf(x.qpId) : -1;
-      x.pq.forEach((id, i) => { const it = itemOf(id), need = it.hours - (i === pi ? x.qp : 0); total += need; if (need <= left + 1e-6) { left -= need; done[id] = (done[id] || 0) + 1; } });
-      const nm1 = (it, c) => it.repeat ? (c === 1 ? capW(it.one) : `${c} ${it.name.toLowerCase()}`) : it.name, thisQ = Object.entries(done).map(([id, c]) => `${itemOf(id).icon} ${nm1(itemOf(id), c)}`).join(", ");
-      h += `<div class="ln"><span>🔨 <b>This season:</b></span><b>${thisQ || `${cur.icon} part of the ${esc(cur.repeat ? cur.one : cur.name)}`}</b></div>
-        <div class="bar thin"><i style="width:${Math.min(100, H / Math.max(1e-9, total) * 100)}%;background:var(--accent)"></i></div>
-        <div class="pq">${groups.map(g => { const it = itemOf(g.id); return `<button class="pqi" data-act="pdel" data-k="${g.i}" data-c="${g.c}" aria-label="Remove ${esc(it.name)}">${it.icon}${g.c > 1 ? `<b>×${g.c}</b>` : ""}<small>✕</small></button>`; }).join("")}</div>
-        <p class="small muted">Everything queued: ${seasonsTxt(total / H)}.${x.qpId && x.pq.includes(x.qpId) ? ` ${itemOf(x.qpId).icon} ${esc(itemOf(x.qpId).repeat ? capW(itemOf(x.qpId).one) : itemOf(x.qpId).name)}: ${Math.floor(x.qp / itemOf(x.qpId).hours * 100)}% done.` : ""}</p>`; }
-    else h += `<div class="ln"><span>🔨 <b>Builders are idle</b></span><span class="small muted">Tap + to build</span></div>`;
-    h += `<p class="small muted">${bf} builder famil${bf === 1 ? "y" : "ies"} here put in ${Math.round(H)} days of building a season${us ? ` after upkeep (${us}% of their time)` : ""}.${x.waitMat ? ' <b class="bad">Out of materials: building has stopped.</b>' : ""}</p></div>`; }
+  /* what this place is building, on its own */
+  { const bf = Math.round(x.pop * timeShare(n, "build")), us = Math.round((x.upShare || 0) * 100), sh = bShare(x);
+    const groups = []; x.pq.forEach(id => { const g = groups[groups.length - 1]; if (g && g.id === id) g.c++; else groups.push({ id, c: 1 }); });
+    const nm1 = (it, c) => it.repeat ? (c === 1 ? capW(it.one) : `${c} ${it.name.toLowerCase()}`) : it.name;
+    h += `<div class="card pbld"><div class="ln"><span>🔨 <b>Building</b></span><b>${groups.length ? groups.slice(0, 4).map(g => `${itemOf(g.id).icon} ${esc(nm1(itemOf(g.id), g.c))}`).join(", ") + (groups.length > 4 ? "…" : "") : "Nothing needed right now"}</b></div>
+      <p class="small muted">${esc(x.name)} decides for itself what to build, by what it lacks most. It gets ${Math.round(H)} days of building a season from your builders${us ? ` (${us}% goes on upkeep)` : ""}.${x.waitMat ? ' <b class="bad">Out of materials!</b>' : ""}</p>
+      ${sets.length > 1 ? `<div class="ln"><span>Share of your builders' time</span></div><div class="seg">${[[.25, "Little"], [.5, "Less"], [1, "Normal"], [2, "More"], [4, "Most"]].map(([v, t]) => `<button class="${Math.abs(sh - v) < 1e-6 ? "on" : ""}" data-act="bshare" data-k="${v}">${t}</button>`).join("")}</div>` : ""}</div>`;
+    /* what it's short of */
+    const short = Object.keys(STRUCTS).map(itemOf).filter(it => itemOpenAt(n, x, it) && !it.opt).map(it => ({ it, d: needAt(n, x, it.id), b: builtAt(x, it.id) })).filter(o => o.d > o.b).sort((a, b) => (b.d - b.b) / b.d - (a.d - a.b) / a.d).slice(0, 6);
+    if (short.length) h += `<h5 class="psec">⚠️ Short of</h5><div class="card">${short.map(o => line(`${o.it.icon} ${esc(o.it.name)}`, `${fmtP(o.b)} / ${fmtP(o.d)}`, o.b < o.d * .6 ? "bad" : "warn")).join("")}</div>`; }
   /* great minds of this nation */
   { const T = aliveThinkers(n);
-    if (T.length) h += `<h5 class="psec">🌟 Great minds</h5><div class="card">${T.map(t => `<div class="ln"><span>${DOMAINS[t.d].icon} <b>${esc(t.name)}</b> <small class="muted">${esc(t.title)} of ${esc(t.from)}</small></span><small>+5% ${DOMAINS[t.d].out}</small></div>`).join("")}<p class="small muted">Each lifts your people's ${T.length === 1 ? "work in their field" : "work in their fields"} a little, and research in their field goes faster while they live.</p></div>`;
-    else if (GREAT_MINDS && x.t === 0 && x.pop >= 40) h += `<p class="small muted">🌟 Big villages, past about 50 families, sometimes raise a great mind: a master tracker, builder, healer or war leader.</p>`; }
+    if (T.length) h += `<h5 class="psec">🌟 Great minds</h5><div class="card">${T.map(t => `<div class="ln"><span>${DOMAINS[t.d].icon} <b>${esc(t.name)}</b> <small class="muted">${esc(t.title)} of ${esc(t.from)}</small></span><span class="small">${esc(t.did[t.did.length - 1] || "")}</span></div>`).join("")}</div>`; }
   /* founding villages */
   { const c = villageCost(n), can = x.pop >= MOVERS + 10 && n.gold >= c.g && n.mat >= c.m;
-    h += `<div class="row wrap" style="margin:10px 0 0"><button class="btn small" data-act="pfound" ${can ? "" : "disabled"}>🛖 Found a new village from ${esc(x.name)}</button><span class="small muted">${MOVERS} families move · ${costTxt(c)}${x.pop < MOVERS + 10 ? " · needs more families here" : ""}</span></div>
+    h += `<div class="row wrap" style="margin:10px 0 0"><button class="btn small" data-act="pfound" ${can ? "" : "disabled"}>🛖 Found a new village from ${esc(x.name)}</button><span class="small muted">${MOVERS} families move · ${c.g ? fmt(c.g) + " 🪙 " : ""}${fmt(c.m)} 🪵</span></div>
       <p class="small muted">Small villages raise more children. Big ones need more food but defend better.</p>`; }
-  /* what to build next */
-  const all = [...Object.keys(STRUCTS).map(itemOf), ...GREAT].filter(it => itemOpenAt(n, x, it));
-  const info = it => { if (!it.repeat) return null; const dem = needAt(n, x, it.id), have = builtAt(x, it.id), q = x.pq.filter(z => z === it.id).length; return { dem, have, q, short: Math.max(0, dem - have - q) }; };
-  { const sug = all.filter(it => it.repeat).map(it => ({ it, i: info(it) })).filter(o => o.i.short > 0 && (!o.it.opt || o.it.hours * o.i.short / H <= 8)).map(o => ({ ...o, sc: (o.it.opt ? .35 : 1) * o.i.short / Math.max(1, o.i.dem) + (o.it.id === "hut" ? .2 : 0) })).sort((a, b) => b.sc - a.sc).slice(0, 3);
-    const why = o => { const it = o.it, I = o.i, w = PWHY[it.id] || it.d; if (it.id === "hut") return `${fmtP(I.short)} famil${I.short === 1 ? "y has" : "ies have"} no hut${I.have >= x.pop ? " coming soon as the village grows" : ""}: ${w}.`;
-      return it.opt ? `Not needed, but ${w}.` : `${fmtP(I.short)} short for ${fmtP(x.pop)} families: ${w}.`; };
-    if (sug.length) h += `<h5 class="psec">✨ Suggested next</h5><div class="psug">${sug.map(o => `<div class="psr"><button class="btn small ${o.it.opt ? "ghost" : ""}" data-act="pbuild" data-k="${o.it.id}" data-n="${o.i.short}" ${x.pq.length >= QCAP ? "disabled" : ""}>+ ${o.it.icon} ${o.i.short > 1 ? `${esc(o.it.name)} ×${o.i.short}` : esc(capW(o.it.one))}<small>${seasonsTxt(o.it.hours * o.i.short / H)}</small></button><p class="small muted">${capW(why(o))}</p></div>`).join("")}</div>`; }
-  /* everything, by kind */
-  const shown = it => !it.repeat || info(it).dem || info(it).have, tabs = Object.entries(PROD_TABS).filter(([t]) => all.some(it => it.tab === t && shown(it)));
-  if (!tabs.some(([t]) => t === prodTab)) prodTab = tabs.length ? tabs[0][0] : "housing";
-  const shortIn = t => all.some(it => it.tab === t && it.repeat && !it.opt && info(it).short > 0);
-  h += `<div class="ptabs2">${tabs.map(([t, q]) => `<button class="${t === prodTab ? "on" : ""}" data-act="ptab" data-k="${t}">${q.icon} ${q.name}${shortIn(t) ? ' <i class="dot"></i>' : ""}</button>`).join("")}</div>`;
-  for (const [t, q] of tabs.filter(([t]) => t === prodTab)) {
-    const items = all.filter(it => it.tab === t && shown(it));
-    if (t === "water") { const R = W.regions[x.r]; h += `<p class="small muted">${RIVERS.has(R.n) ? "A great river runs through this land" : `${TER[R.t] ? TER[R.t].name : R.t} land`}: water for about ${Math.floor(waterNat(x))} families${dry(x) ? ", less in summer" : ""}. With carriers and what's built, ${Math.floor(waterSupply(n, x))} of ${Math.round(x.pop)} families have water.</p>`; }
-    h += `<div class="pgrid">`;
-    for (const it of items) { const open = prodOpen.has("i:" + it.id);
-      if (it.repeat) { const I = info(it), st = I.have >= I.dem ? "ok" : it.opt ? "opt" : "short";
-        h += `<div class="ptile ${st} ${open ? "wide" : ""}"><button class="pti" data-act="pinfo" data-k="${it.id}"><span class="pi">${it.icon}</span><b>${esc(open ? it.name : it.tile || it.name)}${it.tier ? ` <span class="pill">${it.tier === 2 ? "City" : "Town"}</span>` : ""}</b><span class="pc">${I.dem ? `${fmtP(Math.min(I.have, I.dem))}/${fmtP(I.dem)}` : `${fmtP(I.have)} built`}${I.q ? ` <small>+${I.q}</small>` : ""}</span></button>
-          ${x.pq.length < QCAP ? `<button class="padd" data-act="pbuild" data-k="${it.id}" aria-label="Build one ${esc(it.one)}">+</button>` : ""}
-          ${open ? `<p class="small muted">${esc(it.d)} One takes ${Math.round(it.hours)} builder-day${it.hours === 1 ? "" : "s"}${it.hours <= H ? `: about ${Math.floor(H / it.hours)} a season with your builders here` : `: about ${seasonsTxt(it.hours / H)}`}.${it.opt ? " Not needed, but worth having." : ""}</p>
-            <div class="row wrap" style="margin:0 10px 10px">${[1, 5].map(c => `<button class="btn small ghost" data-act="pbuild" data-k="${it.id}" data-n="${c}" ${x.pq.length >= QCAP ? "disabled" : ""}>+${c}</button>`).join("")}${I.short > 1 ? `<button class="btn small" data-act="pbuild" data-k="${it.id}" data-n="${I.short}" ${x.pq.length >= QCAP ? "disabled" : ""}>Build all ${I.short} needed</button>` : ""}</div>` : ""}</div>`; }
-      else { const done = P0.done[it.id], qa = setsOf(n).some(y => y.pq && y.pq.includes(it.id));
-        h += `<div class="ptile great ${done ? "ok" : ""} ${open ? "wide" : ""}"><button class="pti" data-act="pinfo" data-k="${it.id}"><span class="pi">${it.icon}</span><b>${esc(it.name)}</b><span class="pc">${done ? "✓ Built" : qa ? "Queued" : `🪵${it.mat}`}</span></button>
-          ${!done && !qa && n.mat >= it.mat && x.pq.length < QCAP ? `<button class="padd" data-act="pbuild" data-k="${it.id}" aria-label="Build ${esc(it.name)}">+</button>` : ""}
-          ${open ? `<p class="small muted">${esc(it.d)}${done ? "" : ` Takes ${seasonsTxt(it.hours / H)} here; a great work, built once.`}</p>` : ""}</div>`; } }
-    h += `</div>`; }
+  /* national works: ordered by you, built by the whole people */
+  { const gw = GREAT.filter(it => itemOpen(n, it));
+    if (gw.length) { h += `<h5 class="psec">🏛️ Great works</h5><p class="small muted">Works for the whole people, built once. You order them; the builders of ${esc((setById(n.cap) || x).name)} raise them.</p><div class="card">`;
+      for (const it of gw) { const done = P0.done[it.id], qa = setsOf(n).some(y => y.pq && y.pq.includes(it.id));
+        h += `<div class="ln"><span>${it.icon} <b>${esc(it.name)}</b><br><small class="muted">${esc(it.d)}</small></span>${done ? '<b class="good">✓ Built</b>' : qa ? '<span class="small">Under way</span>' : `<button class="btn small" data-act="pbuild" data-k="${it.id}" ${n.mat >= it.mat ? "" : "disabled"}>Order (${it.mat} 🪵)</button>`}</div>`; }
+      h += `</div>`; } }
   /* the settlement's upkeep and borders, out of the way */
   { const cd = Math.round(x.cond == null ? 100 : x.cond), us = Math.round((x.upShare || 0) * 100), cv = x.upCov == null ? 1 : x.upCov;
     h += `<details class="card pcol" data-pk="u" ${prodOpen.has("u") ? "open" : ""}><summary><span>🧱 <b>Upkeep</b></span><span class="psum ${cd < 35 ? "bad" : cd < 70 ? "warn" : ""}">Condition ${cd}%</span></summary>
@@ -5291,8 +5281,10 @@ panel.addEventListener("click", e => {
     case "wtab": wTab = b.dataset.k; refresh(); break;
     case "pfound": { const x = setById(prodSet); if (x) startPlace(x); break; }
     case "pinfo": { const k = "i:" + b.dataset.k; if (prodOpen.has(k)) prodOpen.delete(k); else prodOpen.add(k); refresh(); break; }
-    case "pbuild": { const x = setById(prodSet), P0 = prodState(n), it = itemOf(b.dataset.k); if (!x || !it) break; sb(x); if (x.pq.length >= QCAP) break; if (!it.repeat) { if (P0.done[it.id] || setsOf(n).some(y => y.pq && y.pq.includes(it.id)) || n.mat < it.mat) break; n.mat -= it.mat; } const cnt = it.repeat ? Math.max(1, Math.min(+b.dataset.n || 1, QCAP - x.pq.length)) : 1; for (let i = 0; i < cnt; i++) x.pq.push(it.id);
-      toast(`${it.icon} ${it.repeat ? (cnt > 1 ? `${cnt} ${it.name.toLowerCase()}` : capW(it.one)) : it.name} queued in ${x.name}`); hud(); refresh(); break; }
+    case "pbuild": { const P0 = prodState(n), it = itemOf(b.dataset.k), x = setById(n.cap) || setsOf(n)[0]; if (!x || !it || it.repeat) break; sb(x); /* great works: ordered nationally, raised by the capital's builders */
+      if (P0.done[it.id] || setsOf(n).some(y => y.pq && y.pq.includes(it.id)) || n.mat < it.mat) break; n.mat -= it.mat; x.pq.unshift(it.id);
+      toast(`${it.icon} ${it.name} ordered`); hud(); refresh(); break; }
+    case "bshare": { const x = setById(prodSet); if (!x) break; x.bsh = +b.dataset.k; G.bv = (G.bv || 0) + 1; refresh(); break; }
     case "pdel": { const x = setById(prodSet); if (!x) break; const i = +b.dataset.k, c = Math.max(1, +b.dataset.c || 1), id = x.pq[i], it = itemOf(id); x.pq.splice(i, c); if (x.qpId && !x.pq.includes(x.qpId)) { x.qp = 0; x.qpId = null; } if (it && !it.repeat) n.mat += it.mat; refresh(); break; }
     case "pdir": { const x = setById(prodSet); if (!x) break; x.expDir = b.dataset.v === "all" ? null : +b.dataset.v; G.sv++; dirty = true; refresh(); break; }
     case "claim": startClaim(); break;
