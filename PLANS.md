@@ -563,3 +563,12 @@ Replaces per-settlement buildings and the Stone Age tribal works (one system for
 - **Enforcement:** border holding = 30% + 40% with Border watch + 30% with a Census. Restricted migration lets families leave and found villages in proportion to what isn't held; a Closed Outsiders policy lets some of your people travel out in the same proportion.
 - **New governments:** Council (Assemblies) and God-king (Divine kingship). **New laws:** Justice (Custom & chiefs / Rule of law), Granaries (Each family's own / State granaries), Tax on (Land / Heads).
 - **National building:** Stone Age villages plan their own works by need (homes and water first, defences when raiders threaten), with your share of builders' time for each; great works stay your orders. Later, each province builds by need from the Production budget (about 60% of it goes to building), AI peoples too; region buildings now actually take effect. You set each province's share from its map card.
+
+## Settlement goals and funding (built)
+
+- **Funding:** every place gets a basic share for its essentials (half of your builders' time or building budget, by size); the other half follows the shares you set (Little to Most), so you fund the places you care about.
+- **Goals:** you set what each place is for, and its extra share goes into that. Families and goals: Rural (Hunting camp, Breadbasket, Herding land), Industry (Toolmakers' camp, Mines & smelting, Workshops & crafts, Arms manufacturer), Commerce (Market town, Port), Military (Warriors' camp, Fortress & garrison), Culture (Holy place, Seat of learning, Seat of government). Stone Age camps have goals too; when a tribe becomes a state its camps carry on as the nearest kind (hunting camp → breadbasket, toolmakers → workshops, warriors → fortress).
+- **Specialisation** grows from 0 toward 100%: about half in 10 years, most in 30. A goal's line gets up to +40% (food, materials, gold, research), or adds to army strength (arms makers, warriors' camps: up to +30% by their share of your people), defence (fortresses: up to +0.5), settlements you can run (seats of government: up to +4 each) and mood (holy places: elders and commoners).
+- **Changing a goal:** to another goal of the same family keeps 70% of the specialisation (a lateral change, such as an oil town turned tech hub); to another family starts again from 0.
+- A city's goal is also the field it pushes ahead (replaces the old city emphasis), once 30% specialised.
+- AI peoples set goals by their land and character.

@@ -515,7 +515,7 @@ let emphCache = new Map();
 function emph(n, ck) { // how strongly a field is emphasized: { cities, cap }
   const key = G.sv + ":" + G.turn + ":" + (G.fv || 0);
   let c = emphCache.get(n.id);
-  if (!c || c.key !== key) { c = { key, m: {} }; for (const s of setsOf(n)) if (s.focus && canEmph(n, s)) { const e = c.m[s.focus] || (c.m[s.focus] = { cities: 0, cap: false }); if (s.id === n.cap) e.cap = true; else e.cities++; } emphCache.set(n.id, c); }
+  if (!c || c.key !== key) { c = { key, m: {} }; for (const s of setsOf(n)) { const gl = goalOf(n, s), ck = gl && gl.chain; if (ck && canEmph(n, s) && specOf(s) > .3) { const e = c.m[ck] || (c.m[ck] = { cities: 0, cap: false }); if (s.id === n.cap) e.cap = true; else e.cities++; } } /* a city's goal is also the field it pushes ahead */ emphCache.set(n.id, c); }
   return c.m[ck] || { cities: 0, cap: false };
 }
 const emphMult = (n, ck) => { const e = emph(n, ck); return 1 + .015 * e.cities + (e.cap ? .15 : 0); };
@@ -1780,7 +1780,7 @@ function stratStatus0(n) {
 }
 function adminCap(n) {
   let a = (GOVS[n.gov].admin + n.era * 2 + RANKS[rankOf(n)].admin) * 2;
-  a += fb(n, "admin") + (DX(n) ? DX(n).admin : 0);
+  a += fb(n, "admin") + (DX(n) ? DX(n).admin : 0) + setsOf(n).reduce((q, x) => q + (goalOf(n, x) && goalOf(n, x).line === "admin" ? 4 * specOf(x) : 0), 0);
   return Math.floor(a);
 }
 /* what makes a fighting force menacing beyond its numbers */
@@ -1815,6 +1815,7 @@ function unitPower(n) {
   { const fx = founderFx(n); if (fx && fx.pow) m *= fx.pow; }
   m *= 1 + .5 * skillOf(n); /* prestige: skilled warriors */
   if (DX(n)) m *= DX(n).pow; /* arms, armour, drill and chariots */
+  m *= 1 + .3 * goalShare(n, "pow"); /* arms makers and warriors' camps */
   return gearOf(n) * m;
 }
 // ---- mercenaries: a one-time fee buys fighters on a fixed contract; they leave when it runs out ----
@@ -2119,7 +2120,7 @@ const builderHoursLoc = (n, x) => x.pop * (tribal(n) ? timeShare(n, "build") : 0
 /* your builders' time is pooled and shared out among your settlements by the share you give each (by default, by their size) */
 const bShare = x => x.bsh == null ? 1 : x.bsh;
 function builderHoursAt(n, x) { if (n.ai) return builderHoursLoc(n, x);
-  const m = turnCache("bh" + n.id, () => { const ss = setsOf(n); let tot = 0, w = 0; for (const y of ss) { tot += builderHoursLoc(n, y); w += y.pop * bShare(y); } const r = new Map(); for (const y of ss) r.set(y.id, w > 0 ? tot * y.pop * bShare(y) / w : 0); return r; });
+  const m = turnCache("bh" + n.id, () => { const ss = setsOf(n); let tot = 0, w = 0, P = 0; for (const y of ss) { tot += builderHoursLoc(n, y); w += y.pop * bShare(y); P += y.pop; } const r = new Map(); for (const y of ss) r.set(y.id, (P > 0 ? tot * .5 * y.pop / P : 0) + (w > 0 ? tot * .5 * y.pop * bShare(y) / w : 0)); return r; }); /* half is every place's basic share by its size; the other half follows your shares */
   return m.get(x.id) || 0; }
 const builderHours = n => setsOf(n).reduce((a, x) => a + builderHoursLoc(n, x), 0);
 const itemOpenAt = (n, x, it) => itemOpen(n, it) && (!it.tier || x.t >= it.tier) && (!it.coastal || onCoast(x)) && (!it.water || onWater(x));
@@ -2130,6 +2131,37 @@ function upkeepAt(n, x) { let h = 0; const sz = clamp(x.pop / 150, .2, 1); /* a 
 /* each settlement decides for itself what to build next, by what it lacks most: homes and water first, then food stores and comforts,
    defences where raiders threaten, nice-to-haves last. The people's leaders (you, or an AI people's) only set how much each place gets
    and order the great national works */
+/* ---- settlement goals: you choose what each place is for; its extra share goes into that, and it grows more specialised over the decades.
+   Changing to a goal of the same family (say, mines to workshops, or an oil town to a tech hub) keeps most of what's there; a different family
+   (farms to factories) starts again from nothing ---- */
+const GOAL_FAM = { rural: "Rural", industry: "Industry", commerce: "Commerce", military: "Military", culture: "Culture" };
+const GOALS = {
+  hunt:     { name: "Hunting camp", icon: "🏹", fam: "rural", camp: true, line: "food", tabs: ["food"], d: "Hunters, trappers and foragers: more food." },
+  tools:    { name: "Toolmakers' camp", icon: "🪓", fam: "industry", camp: true, line: "mat", tabs: ["crafts"], d: "Knappers and craftsmen: more materials." },
+  warcamp:  { name: "Warriors' camp", icon: "⚔️", fam: "military", camp: true, line: "pow", tabs: ["defense"], d: "Warriors trained and quartered here: a stronger war band." },
+  bread:    { name: "Breadbasket", icon: "🌾", fam: "rural", tech: "agriculture", line: "food", tabs: ["food"], bld: ["farm", "granary"], chain: "food", d: "Fields, irrigation and granaries: much more food." },
+  herding:  { name: "Herding land", icon: "🐑", fam: "rural", tech: "husbandry", line: "food", tabs: ["food"], bld: ["pasture"], chain: "herd", d: "Pastures and breeding: food, wool, hides and mounts." },
+  mines:    { name: "Mines & smelting", icon: "⛏️", fam: "industry", tech: "mining", line: "mat", tabs: ["crafts"], bld: ["mine"], chain: "ind", d: "Mines and furnaces: much more materials, and metal for arms." },
+  crafts:   { name: "Workshops & crafts", icon: "🔨", fam: "industry", tech: "pottery", line: "mat", tabs: ["crafts"], bld: ["workshop", "factory", "powerplant"], chain: "ind", d: "Craftsmen's quarters: more materials and goods." },
+  arms:     { name: "Arms manufacturer", icon: "🛡️", fam: "industry", tech: "bronze", line: "pow", bld: ["barracks"], chain: "mil", d: "Weapon-smiths and armourers: a stronger army." },
+  market:   { name: "Market town", icon: "🏪", fam: "commerce", tech: "trade", line: "gold", tabs: ["travel"], bld: ["market", "road", "bank"], chain: "trade", d: "Markets and roads: more trade and taxes." },
+  port:     { name: "Port", icon: "⚓", fam: "commerce", tech: "boats", coast: true, line: "gold", tabs: ["food"], bld: ["harbor", "shipyard"], chain: "trade", d: "Boats, quays and ships: more trade by sea, and fish." },
+  fortress: { name: "Fortress & garrison", icon: "🏰", fam: "military", tech: "stockade", line: "def", tabs: ["defense"], bld: ["walls", "castle"], chain: "def", d: "Walls and a garrison: much harder to take." },
+  holy:     { name: "Holy place", icon: "🛕", fam: "culture", tech: "mysticism", line: "stab", tabs: ["spirit"], bld: ["shrine", "cathedral"], chain: "faith", d: "Shrines, temples and pilgrims: calmer people, and the elders and priests are pleased." },
+  learning: { name: "Seat of learning", icon: "📜", fam: "culture", tech: "writing", line: "sci", bld: ["library", "academy", "observatory", "university"], chain: "sci", d: "Scribes and scholars: more research." },
+  govseat:  { name: "Seat of government", icon: "👑", fam: "culture", tech: "tribal", line: "admin", bld: ["road"], chain: "admin", d: "Officials and records: more settlements can be run." } };
+const CAMP_TO = { hunt: "bread", tools: "crafts", warcamp: "fortress" }; /* when a tribe becomes a state, its camps carry on as the nearest kind of place */
+function goalOf(n, x) { let k = x.goal; if (!k || !GOALS[k]) return null; if (GOALS[k].camp && !tribal(n)) { k = x.goal = CAMP_TO[k]; } return GOALS[k]; }
+const goalOk = (n, x, k) => { const g = GOALS[k]; return !!g && (!g.tech || has(n, g.tech)) && (!g.coast || onCoast(x)) && (tribal(n) ? !!g.tabs : !!g.bld); };
+function setGoal(n, x, k) { if (x.goal === k) return; const old = x.goal && GOALS[x.goal]; if (!k) { x.goal = null; x.spec = 0; G.sv++; return; }
+  x.spec = old && old.fam === GOALS[k].fam ? (x.spec || 0) * .7 : 0; x.goal = k; G.sv++; G.fv = (G.fv || 0) + 1; } /* same family: most of what's there carries over */
+const specOf = x => x.goal ? (x.spec || 0) : 0;
+const goalMult = (n, x, line) => { const g = goalOf(n, x); return g && g.line === line ? 1 + .4 * specOf(x) : 1; };
+function goalShare(n, line) { return turnCache("gs" + n.id + line, () => { let a = 0, P = 0; for (const x of setsOf(n)) { P += x.pop; const g = goalOf(n, x); if (g && g.line === line) a += x.pop * specOf(x); } return P ? a / P : 0; }); }
+function stepGoals(n) { const yrs = STEP > 1 ? STEP / TPY : 1; for (const x of setsOf(n)) if (x.goal) x.spec = Math.min(1, (x.spec || 0) + (1 - (x.spec || 0)) * (1 - Math.pow(1 - 1 / 15, yrs))); /* about half in 10 years, most in 30 */
+  if (n.ai && !scripted(n) && rnd() < .3) for (const x of setsOf(n)) if (!x.goal && rnd() < .3) { const R = W.regions[x.r], opts = Object.keys(GOALS).filter(k => goalOk(n, x, k)); if (!opts.length) continue;
+    const want = k => ({ bread: TER[R.t].food > 1.2 ? 3 : 1, herding: R.t === "steppe" ? 3 : 1, hunt: 2, mines: METALS.includes(R.r) || R.t === "mountain" ? 3 : .5, tools: 1, crafts: 1, arms: n.pers === "aggressive" ? 2 : .5, warcamp: n.pers === "aggressive" ? 2 : .5, market: n.pers === "trader" ? 2 : 1, port: 2, fortress: warsOf(n).length ? 2 : .5, holy: n.pers === "zealot" ? 2 : .5, learning: n.cul === "scholarly" ? 2 : .5, govseat: x.id === n.cap ? 3 : 0 })[k] || 1;
+    let tot = opts.reduce((a, k) => a + want(k), 0), r = rnd() * tot; for (const k of opts) { r -= want(k); if (r <= 0) { setGoal(n, x, k); break; } } } }
 const URGENT = { hut: 1.6, water: 1.5, cistern: 1.5, aqueduct: 1.5, field: 1.4, hearth: 1.2, hides: 1.2, pit: 1.1 };
 function planWorks(n, x, skill = 1, great = true) { const P0 = prodState(n); sb(x);
   const cap = Math.max(1, builderHoursAt(n, x) * 2.4 * skill); let qd = x.pq.reduce((a, id) => a + ((itemOf(id) || {}).hours || 0), 0) - (x.qp || 0);
@@ -2137,7 +2169,8 @@ function planWorks(n, x, skill = 1, great = true) { const P0 = prodState(n); sb(
   const threat = metOf(n).some(o => { const d = dipR(n.id, o.id); return d.war || d.rel < -20; }); /* raiders about: walls and lookouts matter */
   for (let tries = 0; tries < 6 && qd < cap; tries++) { let best = null, bs = 0;
     for (const k in STRUCTS) { const it = itemOf(k); if (!itemOpenAt(n, x, it)) continue; const d = needAt(n, x, k); if (!d) continue;
-      const w = it.tab === "defense" ? (threat ? 1.2 : .25) : it.opt ? .35 : URGENT[k] || 1;
+      const gl = goalOf(n, x), gw = gl && gl.tabs && gl.tabs.includes(it.tab) && !URGENT[k] ? 1 + 2 * Math.max(.3, specOf(x)) : 1; /* its goal comes before nice-to-haves */
+      const w = (it.tab === "defense" ? (threat ? 1.2 : .25) : it.opt ? .35 : URGENT[k] || 1) * gw;
       const sh = (1 - (builtAt(x, k) + x.pq.filter(q => q === k).length) / d) * w; if (sh > bs) { bs = sh; best = k; } }
     if (best) { x.pq.push(best); qd += STRUCTS[best].hours; } else break; }
   if (x.pq.length || !great) return;
@@ -2214,11 +2247,12 @@ function bldWant(n, ri, b, E, threat) { const ss = setsOf(n).filter(x => x.r ===
 function autoBuild(n) { if (tribal(n) || scripted(n)) return; const E = econ(n), threat = warsOf(n).length > 0 || metOf(n).some(o => dipR(n.id, o.id).rel < -40 && bordersTouch(n, o));
   const regs = [...pres(n)].filter(ri => setsOf(n).some(x => x.r === ri)); if (!regs.length) return;
   const pw = ri => setsOf(n).filter(x => x.r === ri).reduce((a, x) => a + U(x.pop), 0) * rShare(n, ri), tw = regs.reduce((a, ri) => a + pw(ri), 0) || 1;
-  let fund = n.bfund || 0;
-  for (let guard = 0; guard < 4; guard++) { let best = null, bri = -1, bs = 0; /* the most needed building anywhere, weighted by each province's share */
-    for (const ri of regs) { const sw = pw(ri) / tw * regs.length;
-      for (const b of BLD) { if (b.unique || !buildCheck(n, ri, b)) continue; const c = buildCost(n, b); if (c.g > fund || c.m > n.mat) continue; const v = sw * bldWant(n, ri, b, E, threat) / (c.g + c.m); if (v > bs) { bs = v; best = b; bri = ri; } } }
-    if (!best) break; const c = buildCost(n, best); fund -= c.g; n.mat -= c.m; B(n.id, bri)[best.k] = 1;
+  let fund = n.bfund || 0, spent = 0; const basic = fund * .5; /* half is every province's basic share for what it needs; the rest follows your shares and each place's goal */
+  const goalB = (ri, b) => { let v = 1; for (const x of setsOf(n)) if (x.r === ri) { const g = goalOf(n, x); if (g && g.bld && g.bld.includes(b.k)) v = Math.max(v, 1 + 3 * Math.max(.3, specOf(x))); } return v; };
+  for (let guard = 0; guard < 6; guard++) { const extra = spent >= basic; let best = null, bri = -1, bs = 0;
+    for (const ri of regs) { const sw = extra ? pw(ri) / tw * regs.length : 1;
+      for (const b of BLD) { if (b.unique || !buildCheck(n, ri, b)) continue; const c = buildCost(n, b); if (c.g > fund || c.m > n.mat) continue; const v = sw * bldWant(n, ri, b, E, threat) * (extra ? goalB(ri, b) : 1) / (c.g + c.m); if (v > bs) { bs = v; best = b; bri = ri; } } }
+    if (!best) break; const c = buildCost(n, best); fund -= c.g; spent += c.g; n.mat -= c.m; B(n.id, bri)[best.k] = 1;
     if (!n.ai) log(`${W.regions[bri].n} built ${/^[aeiou]/i.test(best.name) ? "an" : "a"} ${best.name.toLowerCase()}. ${best.d}`, best.icon); }
   n.bfund = fund; }
 function bonus(n, ri, key) { // fields are nation-wide; what's built in a region adds there; metal deposits help Industry
@@ -2289,6 +2323,7 @@ function econ0(n) {
     let g = (u * T.gold * .5 * tier.gold + tier.base) * taxM * (1 + b.gold + goldLaw) * stabM * unrestM * anarchy;
     let m = (u * T.prod * .6 * tier.mat + tier.base) * (1 + b.prod + prodLaw) * stabM * unrestM * anarchy;
     let sc = u * .2 * tier.sci * (1 + b.sci + sciLaw) * stabM * anarchy;
+    f *= goalMult(n, s, "food"); m *= goalMult(n, s, "mat"); g *= goalMult(n, s, "gold"); sc *= goalMult(n, s, "sci"); /* what each place is for */
     if (builtAt(s, "market")) g *= 1.15;
     g *= spendM; // consumer spending: better wages mean more taxed spending
     if (s.lead && s.lead.pol) { const np = Object.values(s.lead.pol).filter(v => v !== "none").length; g *= 1 - .04 * np; } // local programs come out of the city's own taxes
@@ -2428,6 +2463,7 @@ function facTargets(n, E) {
   add("commoners", -Math.min(12, crowded * 2), "Overcrowding");
   add("commoners", L.migr === "restrict" ? -6 : 0, "Migration restricted");
   { const X = DX(n); if (X) { add("commoners", Math.round(X.mood), "Laws, festivals and pride"); add("elders", Math.round(X.elders), "Temples and tombs"); } }
+  { const hs = goalShare(n, "stab"); if (hs > .01) { add("elders", Math.round(Math.min(12, 30 * hs)), "Holy places"); add("commoners", Math.round(Math.min(6, 15 * hs)), "Holy places"); } }
   if (L.rule === "law") { add("commoners", 4, "Rule of law"); add("merchants", 6, "Rule of law"); add("nobles", -4, "Rule of law"); }
   if (L.taxk === "head") add("commoners", -6, "Head tax");
   { const gap = Math.abs(trv(n, "open") - { closed: 0, guarded: 50, open: 100 }[outPol(n)]); add("commoners", -Math.round(Math.max(0, gap - 25) * .2), trv(n, "open") > 50 ? "Kept from foreigners" : "Foreigners let in"); } /* a policy at odds with how the people feel about foreigners */
@@ -3305,7 +3341,7 @@ function processNation(n) {
   const HM = healthOf(n), birthE = birthLife(n, sr) * birthWork(n) * birthSchool(n), deathE = HM.d, heal = TB && roleOpen(n, "healer") ? 1 - .06 * healCov(n) : 1, hb = TB ? 1 : 1 - .02 * bud(n).health;
   const wg = 1 - .3 * (1 - warGrowth(n));
   const rebound = n.ancCap ? 1 + .5 * clamp(1 - popOf(n) / n.ancCap, 0, .6) : 1; /* a land emptied by hard times fills back up: more children survive */
-  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); pickUpCommon(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
+  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); autoBuild(n); pickUpCommon(n); stepGoals(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
   const forage = TB && !has(n, "agriculture") ? .82 * forageLimit(n) : 1;
   let bornY = 0, diedY = 0, dCh = 0, dAc = 0, dWa = 0, dOl = 0; const DR = deathRates(n);
   for (const s of sets) {
@@ -3564,7 +3600,7 @@ const battleOdds = r => { const q = Math.pow(Math.max(.01, r), 2.5); return isFi
 function defenseOf(s) {
   const d = G.nations[s.o], R = W.regions[s.r], b = B(d.id, s.r);
   const units = forces(d) * .8 / Math.sqrt(Math.max(1, sizeOf(d) * 2)) + .5;
-  const m = TIERS[s.t].def + fb(d, "def") + bldB(d, s.r, "def") + (DX(d) ? DX(d).def * (s.t >= 1 || !DX(d).def ? 1 : .5) : 0) + (builtAt(s, "palisade") ? .35 : builtAt(s, "ditch") ? .15 : 0) + .25 * bigF(s) + (builtAt(s, "watch") ? .05 : 0) + (builtAt(s, "rampart") ? .5 : 0) + (R.t === "mountain" ? .3 : 0) + (R.t === "forest" || R.t === "jungle" ? .1 : 0) + (s.id === d.cap ? .3 : 0);
+  const m = TIERS[s.t].def + fb(d, "def") + bldB(d, s.r, "def") + (goalOf(d, s) && goalOf(d, s).line === "def" ? .5 * specOf(s) : 0) + (DX(d) ? DX(d).def * (s.t >= 1 || !DX(d).def ? 1 : .5) : 0) + (builtAt(s, "palisade") ? .35 : builtAt(s, "ditch") ? .15 : 0) + .25 * bigF(s) + (builtAt(s, "watch") ? .05 : 0) + (builtAt(s, "rampart") ? .5 : 0) + (R.t === "mountain" ? .3 : 0) + (R.t === "forest" || R.t === "jungle" ? .1 : 0) + (s.id === d.cap ? .3 : 0);
   const mil = U(s.pop) * .3, qg = unitPower(d) * m * 1.1, qm = gearOf(d) * fedOf(d) * m * 1.1, k = defMult(d) * garrisonMult(d); /* warriors and the village's own people, fighting for their homes behind whatever walls they have */
   return { units, mil, q: (units * qg + mil * qm) * k / Math.max(1e-9, units + mil), power: (units * qg + mil * qm) * k }; /* claimed land left unguarded is easier to break into */ // claimed land left unguarded is easier to break into
 }
@@ -4584,9 +4620,9 @@ function setRow(s, n) {
       acts += `<span class="why">👤 Leader ${esc(L.name)} · trade skill ${"★".repeat(L.trade)}${"☆".repeat(5 - L.trade)}${pol.length ? ` · ${pol.map(([k, v]) => `${CPOL[v].icon} ${CPOL[v].name} for ${SECTORS[k].name.toLowerCase()}`).join(", ")}` : " · hands off"}</span><button class="btn small ghost" data-act="newLead" data-s="${s.id}" ${(L.cool || 0) > G.tt ? "disabled" : ""}>Replace leader · 🪙${fmt(Math.round(30 * Math.pow(1.5, n.era)))}</button>`; }
     { const hb = hubsOf(n).bySet.get(s.id), runs = cityInds(n).bySet.get(s.id) || [];
       if (runs.length) acts += `<span class="why">🏭 Industries: ${runs.map(it => { const b = cityBrand(s, it.k), r = cityRank(s, it.k); return `${SECTORS[it.k].icon} ${SECTORS[it.k].name} (${Math.round(it.share * 100)}% of the nation's${b.fame >= 1 ? ` · fame ${Math.round(b.fame)} · ${repWord(b.rep).toLowerCase()}` : ""}${r <= 5 ? ` · #${r} in the world 🏆` : ""})`; }).join(", ")}${hb ? `. Its famous industry dominates the city: taxes +${Math.round((hb.tax - 1) * 100)}%, other output −${Math.round((1 - hb.other) * 100)}%, more unrest.` : ""}</span>`; }
-    if (canEmph(n, s)) {
-      const opts = CHAINS.filter(c => fieldOpen(n, FIELDS[c.f[0][0]]) || c.f.some(([k]) => lv(n, k)));
-      acts += `<span class="why">${x2(s)}</span><label class="emph">${s.id === n.cap ? "⭐ Capital" : "🏙️ City"} emphasis <select data-s="${s.id}"><option value="">None</option>${opts.map(c => `<option value="${c.k}" ${s.focus === c.k ? "selected" : ""}>${c.icon} ${esc(c.name)}</option>`).join("")}</select></label><span class="why">${s.focus ? `${s.id === n.cap ? "+15%" : "+1.5%"} to ${esc(CHAINS.find(c => c.k === s.focus).name)} bonuses, faster research for it, and it can reach ${s.id === n.cap ? "3 ages" : "1 age"} ahead.` : `Pick a field for this ${s.id === n.cap ? "capital" : "city"} to specialize in.`}</span>`;
+    if (!tribal(n)) { const gl = goalOf(n, s), opts = Object.keys(GOALS).filter(k => goalOk(n, s, k));
+      if (canEmph(n, s)) acts += `<span class="why">${x2(s)}</span>`;
+      acts += `<label class="emph">🎯 Goal <select data-s="${s.id}"><option value="">None</option>${Object.entries(GOAL_FAM).map(([f, fn]) => `<optgroup label="${fn}">${opts.filter(k => GOALS[k].fam === f).map(k => `<option value="${k}" ${s.goal === k ? "selected" : ""}>${GOALS[k].icon} ${esc(GOALS[k].name)}</option>`).join("")}</optgroup>`).join("")}</select></label><span class="why">${gl ? `${esc(gl.d)} Specialised ${Math.round(specOf(s) * 100)}%.${canEmph(n, s) && gl.chain ? ` As a ${s.id === n.cap ? "capital" : "city"} it also pushes ${esc(CHAINS.find(c => c.k === gl.chain).name)} ahead once 30% specialised.` : ""} Changing to the same kind keeps most of it; another kind starts again.` : "No goal: it develops evenly."}</span>`;
     }
   } else if (atWar(n.id, o.id) && !touchesSet(n, s)) {
     acts += `<span class="why">Not on the front line. Only settlements touching your borders can be attacked.</span>`;
@@ -4628,9 +4664,9 @@ function openRegion(ri) {
 function closeSheet() { sheet.hidden = true; sel = -1; dirty = true; }
 sheet.addEventListener("change", e => {
   const sel2 = e.target.closest("select[data-s]"); if (!sel2) return;
-  const s2 = setById(+sel2.dataset.s), n = P(); if (!s2 || !canEmph(n, s2)) return;
-  s2.focus = sel2.value || null; G.fv = (G.fv || 0) + 1;
-  toast(s2.focus ? `${s2.name} now emphasizes ${CHAINS.find(c => c.k === s2.focus).name}` : `${s2.name} has no emphasis`);
+  const s2 = setById(+sel2.dataset.s), n = P(); if (!s2 || s2.o !== n.id) return;
+  setGoal(n, s2, sel2.value || null);
+  toast(s2.goal ? `${s2.name}: ${GOALS[s2.goal].name}` : `${s2.name} has no goal`);
   const keep = sheet.scrollTop; hud(); openRegion(+sheet.dataset.ri); sheet.scrollTop = keep;
 });
 sheet.addEventListener("click", e => {
@@ -5095,6 +5131,10 @@ function panelProduction(n) {
     h += `<div class="card pbld"><div class="ln"><span>🔨 <b>Building</b></span><b>${groups.length ? groups.slice(0, 4).map(g => `${itemOf(g.id).icon} ${esc(nm1(itemOf(g.id), g.c))}`).join(", ") + (groups.length > 4 ? "…" : "") : "Nothing needed right now"}</b></div>
       <p class="small muted">${esc(x.name)} decides for itself what to build, by what it lacks most. It gets ${Math.round(H)} days of building a season from your builders${us ? ` (${us}% goes on upkeep)` : ""}.${x.waitMat ? ' <b class="bad">Out of materials!</b>' : ""}</p>
       ${sets.length > 1 ? `<div class="ln"><span>Share of your builders' time</span></div><div class="seg">${[[.25, "Little"], [.5, "Less"], [1, "Normal"], [2, "More"], [4, "Most"]].map(([v, t]) => `<button class="${Math.abs(sh - v) < 1e-6 ? "on" : ""}" data-act="bshare" data-k="${v}">${t}</button>`).join("")}</div>` : ""}</div>`;
+    /* what this place is for */
+    { const gl = goalOf(n, x), opts = Object.keys(GOALS).filter(k => goalOk(n, x, k)), sp = Math.round(specOf(x) * 100);
+      h += `<h5 class="psec">🎯 Goal</h5><div class="card"><p class="small muted">${gl ? `${gl.icon} <b>${esc(gl.name)}</b>: ${esc(gl.d)} Specialised ${sp}%.` : "No goal: it develops evenly."} Its extra share goes into its goal, and it specialises more over the decades. Changing to a goal of the same kind keeps most of that; a different kind starts again.</p>
+        ${gl ? `<div class="bar thin"><i style="width:${sp}%;background:var(--accent)"></i></div>` : ""}<div class="seg wrap"><button class="${!gl ? "on" : ""}" data-act="goal" data-k="">None</button>${opts.map(k => `<button class="${x.goal === k ? "on" : ""}" data-act="goal" data-k="${k}" title="${esc(GOALS[k].d)} (${GOAL_FAM[GOALS[k].fam]})">${GOALS[k].icon} ${esc(GOALS[k].name)}</button>`).join("")}</div></div>`; }
     /* what it's short of */
     const short = Object.keys(STRUCTS).map(itemOf).filter(it => itemOpenAt(n, x, it) && !it.opt).map(it => ({ it, d: needAt(n, x, it.id), b: builtAt(x, it.id) })).filter(o => o.d > o.b).sort((a, b) => (b.d - b.b) / b.d - (a.d - a.b) / a.d).slice(0, 6);
     if (short.length) h += `<h5 class="psec">⚠️ Short of</h5><div class="card">${short.map(o => line(`${o.it.icon} ${esc(o.it.name)}`, `${fmtP(o.b)} / ${fmtP(o.d)}`, o.b < o.d * .6 ? "bad" : "warn")).join("")}</div>`; }
@@ -5503,6 +5543,7 @@ panel.addEventListener("click", e => {
     case "pbuild": { const P0 = prodState(n), it = itemOf(b.dataset.k), x = setById(n.cap) || setsOf(n)[0]; if (!x || !it || it.repeat) break; sb(x); /* great works: ordered nationally, raised by the capital's builders */
       if (P0.done[it.id] || setsOf(n).some(y => y.pq && y.pq.includes(it.id)) || n.mat < it.mat) break; n.mat -= it.mat; x.pq.unshift(it.id);
       toast(`${it.icon} ${it.name} ordered`); hud(); refresh(); break; }
+    case "goal": { const x = setById(prodSet); if (!x) break; setGoal(n, x, b.dataset.k || null); refresh(); break; }
     case "bshare": { const x = setById(prodSet); if (!x) break; x.bsh = +b.dataset.k; G.bv = (G.bv || 0) + 1; refresh(); break; }
     case "pdel": { const x = setById(prodSet); if (!x) break; const i = +b.dataset.k, c = Math.max(1, +b.dataset.c || 1), id = x.pq[i], it = itemOf(id); x.pq.splice(i, c); if (x.qpId && !x.pq.includes(x.qpId)) { x.qp = 0; x.qpId = null; } if (it && !it.repeat) n.mat += it.mat; refresh(); break; }
     case "pdir": { const x = setById(prodSet); if (!x) break; x.expDir = b.dataset.v === "all" ? null : +b.dataset.v; G.sv++; dirty = true; refresh(); break; }
