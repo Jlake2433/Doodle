@@ -3359,7 +3359,7 @@ function processNation(n) {
   // research
   n.sciPts += E.sci * TD * (1 + (curDom(n) && aliveThinkers(n).some(t => t.d === curDom(n)) ? .25 : 0)); /* a great mind speeds research in their field */
   if (!resOpen(n)) elderTalks(n);
-  if (resOpen(n) && n.era >= 1) sectorResearch(n); /* from the Bronze Age, research runs in every sector at once */
+  if (resOpen(n) && n.era >= 1 && (!n.ai || Math.floor((G.month || 0) / 3) === 0)) sectorResearch(n); /* from the Bronze Age, research runs in every sector at once (other peoples settle their accounts once a year) */
   let guard = resOpen(n) && n.era < 1 ? 0 : 99;
   while (guard++ < 5) {
     let it = resItem(n, n.research);
