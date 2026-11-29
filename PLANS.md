@@ -395,4 +395,161 @@ Agreed design, to be built into the research-by-sector overhaul (not onto the cu
 - No scripted history after the Bronze Age: after about 1000 BCE the world's story should unfold uniquely in each game. The heirs' chapters stop at the Bronze Age collapse.
 - Start dates for players (begin in a later year): maybe later, not now.
 - Phone speed: later, once the first pre-Bronze-Age stretch is complete, together with a small loading indicator to hide the wait between turns.
-- Next: research by sector (design under discussion).
+- Next: research by sector and national building (design below, for review).
+
+## Research by sector (design, for review)
+
+Stone Age elder talks stay as they are. From the Bronze Age, research works by sector:
+
+- **Sectors:** Farming & Land, Herding, Crafts & Industry, Warfare, Building & Defence, Trade & Travel, Knowledge & Sciences, Faith & Ideas, Health, Governance. Later ages add Energy and Space.
+- **You split your scholars across sectors with sliders.** Every sector moves at once; each works on one discovery at a time (its cheapest available, or one you pick).
+- **Today's technologies become milestone discoveries (★)** inside their sector, so everything they unlock keeps working.
+- **Each discovery does what it would really do,** through the systems the game already has (food, stores and famine, goods and industries, trade, deaths by cause, raids, warriors, migration and newcomers, factions, administration), not flat bonuses. Defence bonuses from walls and border posts are fine.
+- **Ideas and sciences open new governments and policies.**
+- **Kinds:** C common (can be picked up from neighbours), L learned (cheaper when neighbours know it), G guarded (no help). You only benefit from what you have the means to handle.
+- **A new age** needs about 70% of the age's discoveries, with at least one in every sector.
+- **AI peoples** set their sliders by personality.
+
+### Laws only work as far as you can enforce them
+
+Every law has an enforcement level from related discoveries; what isn't enforced leaks:
+- Migration restricted / Outsiders Closed: without Border watch, Border posts and a Census, some settlers and newcomers slip in and some of your people slip out.
+- Taxes: without Tallies, Census, Tribute in kind and Tax collectors, only part of what's owed comes in.
+- Conscription: without Organised levies and a Census, fewer answer the call.
+- Assimilation: without Temples, Law codes and Scribal schools, newcomers keep their ways longer.
+- Raiders: unwatched borders and roads let raids strike before anyone's ready.
+
+### Bronze Age discoveries
+
+**Farming & Land**
+- Ox-drawn plough C (needs Husbandry): one family farms more land.
+- Granaries C: grain keeps; failed harvests and famines kill fewer; surplus can be sold.
+- Irrigation canals L: big yields on river and dry land, fewer failed harvests in droughts; canals need upkeep.
+- Orchards & vines C: fruit and wine become goods; wine is a luxury where vines grow.
+- Olive presses C: oil for food, lamps and trade, where olives grow.
+- Flax & linen C: cloth: warmer families, a trade good.
+- Beekeeping C: honey, mead, a trade good.
+- Fallow & manure C: crowded farmland keeps its yields.
+- Seed selection C: better strains: slowly rising yields.
+- Terraces L: hillsides and mountains can be farmed.
+- Land survey L (needs Geometry): fields measured: fewer boundary quarrels, land taxes possible.
+
+**Herding**
+- Milk & cheese C: herds feed people without slaughter; cheese keeps through lean times; a good to sell: cheaper food.
+- Wool sheep C: warm clothing and wool cloth to sell.
+- Pack donkeys C: goods move overland cheaply; trade reaches further; builders haul faster.
+- Transhumance C: herds use mountain and steppe pastures: poor land feeds more.
+- Selective breeding L: herds grow faster.
+- Horse taming L: scouts see further, messages travel faster (far villages easier to run), riders' raids more dangerous both ways.
+- Leather tanning C: hides into leather: gear, shields, a trade good.
+- Veterinary lore L: fewer herds lost to sickness; fewer animal sicknesses spread to people.
+
+**Crafts & Industry**
+- Charcoal burning C: fuel for kilns and furnaces: smelting cheaper; forests thin.
+- Potter's wheel L: pots fast and cheap: storage and goods cost less.
+- Mine shafts L: copper and tin mines yield more; mining accidents rise.
+- ★Bronze Working G: needs metalworking known and access to ore.
+- Tin trade L: tin brought from far mines: bronze where there's only copper.
+- Lost-wax casting L: fine bronze goods that sell abroad and lift your industry's reputation.
+- Faience & beads L: luxury goods for trade.
+- Glassmaking G: glass vessels and beads: prized luxury goods.
+- Dyes & purple L: dyed cloth worth far more.
+- Specialist workshops L: full-time craftsmen: more materials; craftsmen start to matter in politics.
+- Carpentry & joinery C: better boats, carts and roofs.
+
+**Warfare**
+- Organised levies L: the Conscription law raises its full number.
+- Bronze weapons G: warriors hit harder; armies need copper and tin.
+- Shields & armour G: fewer warriors die in battle.
+- Drill & formations L: warriors fight as one: more strength.
+- Chariots G (needs the Wheel and Horse taming): strong on plains and steppe, little use in mountains and forest.
+- Composite bow G: archers outrange others.
+- Fortified camps L: armies hold ground away from home.
+- Siege ramps L: walled towns can be taken.
+- Scouts & signals L: enemy moves seen sooner: fewer surprise attacks.
+- Standing guard G: a paid core of warriors who don't go home at harvest.
+
+**Building & Defence**
+- Mudbrick C: cheap, quick houses where wood is scarce.
+- ★Masonry L: stone buildings; towns can grow into cities.
+- City walls L: sieges and raids much harder.
+- Border watch L: posts on paths and passes: raiders spotted early; Migration and Outsiders laws hold.
+- Bridges L: rivers stop blocking trade and armies.
+- Monuments L: pride for commoners and elders; visitors bring trade.
+- Corbelled vaults L: bigger halls and storehouses.
+- Paved streets L: towns cleaner and easier to move through.
+- Cisterns L: towns keep water through dry spells and sieges.
+
+**Trade & Travel**
+- ★The Wheel C: carts and roads.
+- ★Sailing C: sails.
+- Markets C: a place to swap: goods cheaper.
+- Weights & measures L: fair dealing: more trade income, fewer quarrels with partners.
+- Seals & tokens L: owners' marks on goods: less cheating, more trust in trade.
+- Caravans L: trade partners further away.
+- Harbours L: ships load and shelter: more sea trade.
+- Roads L: goods, armies and messengers move faster overland.
+- Inns & waystations C: travellers stay: travel routes carry further.
+- Credit & loans L (needs Tallies): merchants lend: trade grows faster; debts can ruin.
+- Navigation by stars L (needs Astronomy): sailors cross wider seas.
+
+**Knowledge & Sciences**
+- Tallies L: count stores and debts: taxes collected better.
+- ★Writing L.
+- Arithmetic L: reckoning stores, wages and trade.
+- Geometry L (needs Arithmetic): measuring fields and buildings: Land survey, bigger buildings.
+- Calendar L: sowing at the right time: fewer failed harvests.
+- Astronomy L (needs Calendar): star tables: better calendars, Navigation by stars, omens.
+- Maps L: travellers find far peoples more readily.
+- Scribal schools L (needs Writing): trained officials: more settlements can be run; scholars train faster.
+- Libraries & archives L: knowledge kept: research a little faster; lost less in wars.
+- Medicine texts L (needs Writing): remedies written down: Physicians work better.
+- Wisdom literature L: proverbs and teachings: steadier people; opens Philosophy in the next age.
+- Natural lore L: plants, animals and minerals catalogued: dyes, medicines, ores found more easily.
+
+**Faith & Ideas**
+- Epic songs C: a shared story: newcomers take up your ways sooner.
+- Oracles C: people trust their rulers' decisions: steadier mood.
+- Temples & priests L: organised faith, temple stores against famine; elders gain weight.
+- Law codes L: disputes settled by law: steadier; laws enforced better; opens the Rule of law policy.
+- ★Monarchy L.
+- Divine kingship L: a king's rule is hard to challenge: more stable under Monarchy; opens god-king rule (theocratic monarchy).
+- Assemblies L: free men meet to decide: opens Council government (rule by an assembly of elders and nobles).
+- Festivals C: shared feasts: happier, newcomers welcomed.
+- Afterlife beliefs C: tombs and offerings: pride, and an elders' boost.
+
+**Health**
+- Bone-setting C: fewer die from accidents.
+- Wound care L: fewer warriors die after battle.
+- ★Physicians L.
+- ★Drains & sanitation L.
+- Herbal pharmacy L (needs Medicine texts): remedies prepared and kept: fewer die of illness.
+- Clean wells C: fewer stomach illnesses.
+- Isolation of the sick C: outbreaks spread less within settlements.
+
+**Governance**
+- Tribute in kind L: far villages pay in goods: taxes reach the edges.
+- Royal stores L: the state's reserves feed the hungry in famines; opens the State granaries policy.
+- Census L: you know who lives where: taxes and levies collected in full; Migration laws hold.
+- Messengers & relays L: orders reach far villages: more settlements can be run.
+- Courts & judges L: laws enforced; crime among your own people down.
+- Envoys L: treaties hold better; relations improve with peoples you deal with.
+- Tax collectors L: Taxes law enforced; opens Land tax / Head tax choices.
+- Provinces & governors L: settlements grouped into provinces under governors (see national building).
+- Treaties of alliance L: formal alliances possible with peoples beyond your borders.
+- Hostages & marriages C: ties between ruling families: peace lasts longer.
+
+### Later ages
+For now each later technology becomes a milestone in its sector so the whole game keeps working. Then the smaller steps are written out one age at a time. Philosophy, Logic, Mathematics proper and the other sciences come in the next age and open new governments and policies.
+
+## National building (design, for review)
+
+Replaces per-settlement buildings and the Stone Age tribal works (one system for the whole game).
+
+- **Discoveries unlock kinds of works** (granaries, walls, workshops, temples, wells…). You don't place them.
+- **You set each settlement's share of the building budget** (with a sensible default). Each settlement builds what it needs most with its share: a village short of food builds granaries and fields first, a raided border town walls, a crowded town housing and wells. Its production then rises and it grows.
+- **As you grow, settlements group into provinces** (once Provinces & governors is known, or past a size): you set shares per province, and each province shares its money among its settlements by need.
+- **National orders** stay yours: building border posts along your frontier, clearing farmland, roads between towns, and other national works.
+- **Each settlement shows a summary only:** how developed it is in each area (food stores, defence, faith, trade, health, housing) and what it's short of. No building lists.
+- **In the Stone Age** the same rules apply with builders' hours instead of money: your builders' work is shared out among your camps by your shares.
+- **Storage:** each settlement keeps a few development levels per area instead of a list of buildings: much smaller saves.
