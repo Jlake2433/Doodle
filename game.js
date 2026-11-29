@@ -345,6 +345,43 @@ function learnDisc(n, d, how) { const L = discLv(n, d.id) + 1; (n.disc || (n.dis
   if (!n.ai) { const nm1 = discName(d, L); log(`${how === "seen" ? "Picked up from neighbours" : "Discovered"}: ${nm1}. ${d.ds[Math.min(d.ds.length, L) - 1]}`, RSECS[d.sec].icon);
     if (how === "seen") (G.pendingUnlocks || (G.pendingUnlocks = [])).push({ icon: RSECS[d.sec].icon, title: nm1, text: `Our people have picked this up from neighbours who know it. ${d.ds[Math.min(d.ds.length, L) - 1]}` }); } }
 /* your scholars' work is split between the sectors by your weights; each sector finishes what it can */
+/* what your discoveries do, worked out once a turn: each one acts through the part of life it really touches */
+const enfB = n => DX(n) ? DX(n).enfB : tribal(n) ? .8 : .5; /* how well your borders and lists hold your Migration and Outsiders laws (a tribe knows everyone) */
+const DX = n => n && n.disc ? dfx(n) : null; /* only peoples past the Stone Age have discoveries */
+function dfx(n) { return turnCache("dfx" + n.id, () => { const D = n.disc || {}, L = id => D[id] || 0, ss = setsOf(n), P = Math.max(1, ss.reduce((a, x) => a + x.pop, 0));
+  const share = f => ss.reduce((a, x) => a + (f(W.regions[x.r], x) ? x.pop : 0), 0) / P;
+  const river = share(R => RIVERS.has(R.n)), dry = share(R => R.t === "desert" || R.t === "steppe"), hills = share(R => R.t === "mountain"), steppe = share(R => R.t === "steppe" || R.t === "mountain"), flat = share(R => R.t === "plains" || R.t === "steppe" || R.t === "grass"), coast = share(R => R.c);
+  const crowd = ss.reduce((a, x) => a + Math.min(1, x.pop / Math.max(1, capOf(x, n))) * x.pop, 0) / P, warm = share(R => Math.abs(R.lat) < 45), olive = share(R => Math.abs(R.lat) > 28 && Math.abs(R.lat) < 45 && R.t !== "desert");
+  const f = { food: 1, stores: 0, harv: 1, goods: 0, mat: 1, trade: 1, tax: 1, sci: 1, admin: 0, pow: 1, def: 0, acc: 1, war: 1, child: 1, urban: 1, levy: 1, mood: 0, elders: 0, assim: 1, travel: 1, reach: 0, spread: 1, sight: 0, cap: 0, enfB: 0, enfC: 0 };
+  /* farming and herding */
+  f.food *= 1 + .1 * !!L("plough") + (.1 * river + .12 * dry) * L("irrigation") + .03 * L("seeds") + .06 * crowd * !!L("fallow") + .2 * hills * !!L("terraces") + .1 * steppe * !!L("transhum") + .05 * !!L("dairy") + .02 * !!L("bees") + .03 * !!L("orchards") + .02 * !!L("olives") * olive + .04 * L("breeding");
+  f.stores += .15 * !!L("granaries") + .05 * !!L("dairy") + .15 * !!L("stores") + .05 * L("temples");
+  f.harv *= (L("reckoning") ? .8 : 1) * (1 - .1 * L("irrigation")) * (L("seeds") >= 2 ? .85 : 1);
+  f.goods += .5 * !!L("orchards") * warm + .5 * !!L("olives") * olive + .5 * !!L("flax") + .5 * !!L("wool") + .3 * !!L("bees") + .5 * !!L("dairy") + .4 * !!L("tanning") + 1 * !!L("lostwax") + .8 * !!L("faience") + 1 * !!L("glass") + 1 * !!L("dyes"); /* each a good your people can sell */
+  /* crafts */
+  f.mat *= 1 + .08 * L("workshops") + .04 * !!L("potwheel") + .04 * !!L("charcoal") + .06 * L("shafts") + .03 * !!L("joinery") + .03 * !!L("donkeys");
+  f.acc *= (L("bonesetting") ? .85 : 1) * (1 + .1 * L("shafts")); /* deep mines are dangerous */
+  /* trade and travel */
+  f.trade *= 1 + .06 * !!L("markets") + .06 * !!L("weights") + .05 * !!L("seals") + .08 * !!L("caravans") + .08 * coast * !!L("harbours") + .06 * L("roads") + .03 * !!L("inns") + .08 * !!L("credit") + .05 * coast * !!L("starnav") + .04 * !!L("donkeys");
+  f.travel *= 1 + .25 * !!L("inns") + .25 * !!L("maps") + .15 * L("roads") + .2 * !!L("horses"); f.reach += 5 * !!L("maps") + 3 * !!L("caravans");
+  /* knowledge and government */
+  f.tax *= .9 + .04 * !!L("tallies") + .04 * !!L("census") + .05 * !!L("taxmen") + .04 * !!L("tribute"); /* taxes are only collected as far as you can count and reach them */
+  f.sci *= 1 + .05 * !!L("libraries") + .05 * L("scribal");
+  f.admin += 2 * !!L("relays") + 2 * L("scribal") + 6 * !!L("provinces") + 1 * !!L("horses") + 1 * L("roads") + 1 * !!L("writing");
+  f.enfB = Math.min(1, .3 + .4 * !!L("borderwatch") + .3 * !!L("census")); /* how well borders are held: Migration and Outsiders laws */
+  f.levy *= .9 + .1 * !!L("levies") + .05 * !!L("census");
+  /* war */
+  f.pow *= 1 + .1 * L("bronzearms") + .05 * !!L("armour") + .06 * L("drill") + .12 * flat * !!L("chariots") + .06 * !!L("compbow") + .04 * !!L("camps") + .05 * !!L("siege") + .05 * !!L("guard");
+  f.def += .25 * L("walls") + .05 * !!L("borderwatch") + .05 * !!L("signals");
+  f.war *= (L("woundcare") ? .8 : 1) * (L("armour") ? .9 : 1) * (L("borderwatch") ? .85 : 1);
+  /* health */
+  f.child *= (L("wells") ? .95 : 1) * (L("pharmacy") ? .95 : 1) * (L("medtexts") ? .97 : 1); f.urban *= L("streets") ? .9 : 1; f.spread *= (L("isolation") ? .85 : 1) * (L("vet") ? .9 : 1);
+  f.sight += .3 * !!L("horses"); f.cap += .05 * !!L("vaults") + .05 * dry * !!L("mudbrick") + .05 * !!L("cisterns");
+  /* faith, ideas and pride */
+  f.mood += 3 * L("lawcodes") + 3 * !!L("courts") + 2 * !!L("oracles") + 3 * !!L("festivals") + 3 * L("monuments") + 2 * !!L("wisdom") + (L("godking") && ["monarchy", "godking"].includes(n.gov) ? 4 : 0);
+  f.elders += 4 * L("temples") + 3 * !!L("afterlife") + 2 * L("monuments");
+  f.assim *= 1 + .2 * !!L("epics") + .15 * !!L("festivals") + .1 * L("lawcodes") + .1 * L("scribal") + .1 * !!L("temples");
+  return f; }); }
 function sectorResearch(n) { migrateDisc(n); const w = secWeights(n), P = n.secP || (n.secP = {}), open = Object.keys(RSECS).filter(s => secTarget(n, s));
   const tw = open.reduce((a, s) => a + w[s], 0); if (tw > 0 && n.sciPts > 0) { for (const s of open) P[s] = (P[s] || 0) + n.sciPts * w[s] / tw; n.sciPts = 0; }
   for (const s of open) { let guard = 0, d; while (guard++ < 4 && (d = secTarget(n, s)) && P[s] >= discCost(n, d)) { P[s] -= discCost(n, d); if (n.secPick && n.secPick[s] === d.id && discLv(n, d.id) + 1 >= discMax(d)) delete n.secPick[s]; learnDisc(n, d, "res"); } }
@@ -543,6 +580,8 @@ BK.spaceport.cg *= 4; BK.spaceport.cm *= 4;
 const GOVS = {
   tribe:      { name: "Tribal Council", tech: null, admin: 3, w: { commoners: 2, elders: 1.5, warriors: 1.5 }, d: "Simple and steady." },
   chiefdom:   { name: "Chiefdom", tech: "tribal", admin: 5, pow: .1, w: { warriors: 2, elders: 1.5, commoners: 1 }, d: "+10% army strength, easier to run more settlements." },
+  council:    { name: "Council", tech: "assemblies", admin: 6, stab: 5, w: { elders: 2, nobles: 2, commoners: 1.5, merchants: 1 }, d: "An assembly of elders and leading families decides: steadier politics, and many voices are heard." },
+  godking:    { name: "God-king", tech: "godking", admin: 9, pow: .05, stab: 8, w: { elders: 2.5, nobles: 2, warriors: 1.5, commoners: 1 }, d: "The king rules as a god or by the gods' will: very hard to challenge, +5% army strength. Priests share his power." },
   monarchy:   { name: "Monarchy", tech: "monarchy", admin: 8, gold: .1, w: { nobles: 2.5, elders: 1.5, warriors: 1.5, commoners: 1 }, d: "+10% gold. Nobles hold power." },
   republic:   { name: "Republic", tech: "republic", admin: 8, gold: .15, sci: .1, elect: 6, ww: 1.5, w: { merchants: 2.5, commoners: 1.5, nobles: 1 }, d: "+15% gold, +10% science. Elections every 6 turns." },
   theocracy:  { name: "Theocracy", tech: "theology", admin: 9, stab: 10, sci: -.1, w: { elders: 3, commoners: 1.5, nobles: 1 }, d: "+10 stability, −10% science. Clergy rule." },
@@ -560,6 +599,9 @@ const LAWS = {
   press: { name: "Press", tech: "printing", opts: { cens: ["Censored", null, "Nobles happy, thinkers angry."], free: ["Free Press", null, "Thinkers happy, +5% science."] } },
   migr: { name: "Migration", opts: { free: ["Free settling", null, "Full settlements send people out to form new villages on their own."], restrict: ["Restricted", null, "No new villages form. Full settlements just stop growing. Commoners dislike it."] } },
   out: { name: "Outsiders", opts: { closed: ["Closed", null, "Our people keep away from foreigners. Nothing is swapped across the border except through formal trade."], guarded: ["Guarded", null, "Our people deal with neighbours carefully: they can get metal from neighbours who already work it."], open: ["Open", null, "Our people come and go freely and swap with any neighbour: ore, metal and know-how flow in more readily."] } },
+  rule: { name: "Justice", tech: "lawcodes", opts: { custom: ["Custom & chiefs", null, "Disputes are settled by custom and by whoever holds power."], law: ["Rule of law", "lawcodes", "Written laws apply to all, judged in courts: steadier and fairer, and merchants trust it. The powerful lose some freedom to do as they please."] } },
+  gran: { name: "Granaries", tech: "stores", opts: { own: ["Each family's own", null, "Families keep their own stores."], state: ["State granaries", "stores", "The state keeps grain for hard years: far fewer die in famines, but it costs gold to fill and guard them."] } },
+  taxk: { name: "Tax on", tech: "taxmen", opts: { land: ["Land", null, "Taxed by the land each family farms: fair to the poor, and grows with the harvest."], head: ["Heads", "census", "Every household pays the same: steady and easy to collect, but the poor resent it."] } },
   focus: { name: "National Focus", opts: { bal: ["Balanced", null, "No special focus."], grow: ["Growth", null, "Settlements grow faster."], mil: ["Military", "bronze", "+15% army, cheaper upkeep."], sci: ["Science", "writing", "+15% science."], com: ["Commerce", "currency", "+15% gold."], ind: ["Industry", "guilds", "+15% materials, cheaper buildings."] } },
 };
 // ---- the army's words change with the ages: war bands and warlords first, regiments and divisions much later ----
@@ -945,7 +987,7 @@ function stepPeoples(n) { const E = n.eth; if (!E || !E.length) return; const po
     for (const k in x.eth) x.eth[k] = Math.min(1, x.eth[k] * x.pop / np); x.pop = np; if (to) { to.pop += f; const e = to.eth; if (e) for (const k in e) e[k] *= (to.pop - f) / to.pop; } }
   n.inflow = (n.inflow || 0) * Math.pow(.5, yrs / 10);
   recalcShares(n);
-  for (let i = E.length - 1; i >= 0; i--) { const g = E[i], gen = clamp((.15 + .5 * compatOf(n, g) / 100) * pol.m, .02, .9);
+  for (let i = E.length - 1; i >= 0; i--) { const g = E[i], gen = clamp((.15 + .5 * compatOf(n, g) / 100) * pol.m * (DX(n) ? DX(n).assim : 1), .02, .9);
     g.assim += (100 - g.assim) * (1 - Math.pow(1 - gen, yrs / 25)); /* each new generation lets go of a share of the old ways */
     if (g.assim >= 95 || g.share < .0005) { E.splice(i, 1); for (const x of ss) if (x.eth) delete x.eth[g.k];
       if (!n.ai && g.share >= .001) { const t = `The ${g.name} who settled among you are now simply ${demonym(n)}. Their grandchildren know no other people.`;
@@ -1009,7 +1051,7 @@ function oceanNeighbors(ri) {
 // ================= GAME STATE =================
 let G = null;
 const P = () => G.nations[G.player];
-const has = (n, t) => n.techs.includes(t);
+const has = (n, t) => n.techs.includes(t) || !!(n.disc && n.disc[t]); /* technologies, and from the Bronze Age the discoveries too */
 const pk = (a, b) => a < b ? a + "-" + b : b + "-" + a;
 function dip(a, b) { const m = relIndex().get(a); let d = m && m.get(b); if (d) return d; const k = pk(a, b); d = G.dip[k]; if (!d) d = G.dip[k] = { rel: 0, trade: false, ally: false, war: false, ws: 0, wt: 0, met: false, truce: 0 }; ixAdd(a, b, d); return d; }
 /* only pairs of peoples that have dealt with each other keep a record; each people keeps a list of them */
@@ -1327,7 +1369,7 @@ function donorFor(n, ri) {
   }
   return best ? best.s : null;
 }
-const scoutSight = n => (.8 + .4 * n.era + (has(n, "sailing") ? .3 : 0) + (has(n, "navigation") ? .8 : 0)) * (tribal(n) ? .9 + 2 * timeShare(n, "scout") : 1) * (tribal(n) && setsOf(n).some(x => builtAt(x, "watch")) ? 1.15 : 1) * (tribal(n) && has(n, "signs") ? 1.1 : 1);
+const scoutSight = n => (.8 + (DX(n) ? DX(n).sight : 0) + .4 * n.era + (has(n, "sailing") ? .3 : 0) + (has(n, "navigation") ? .8 : 0)) * (tribal(n) ? .9 + 2 * timeShare(n, "scout") : 1) * (tribal(n) && setsOf(n).some(x => builtAt(x, "watch")) ? 1.15 : 1) * (tribal(n) && has(n, "signs") ? 1.1 : 1);
 const villageReach = n => clamp(scoutSight(n) * 1.1, .7, 2.2); /* how far families will walk to found a new village */
 let placeMode = null; /* choosing where a new village goes */
 /* ================= LAND PLOTS =================
@@ -1736,7 +1778,7 @@ function stratStatus0(n) {
 }
 function adminCap(n) {
   let a = (GOVS[n.gov].admin + n.era * 2 + RANKS[rankOf(n)].admin) * 2;
-  a += fb(n, "admin");
+  a += fb(n, "admin") + (DX(n) ? DX(n).admin : 0);
   return Math.floor(a);
 }
 /* what makes a fighting force menacing beyond its numbers */
@@ -1770,6 +1812,7 @@ function unitPower(n) {
   if (n.ai) m *= [0.85, 1, 1.15][G.diff];
   { const fx = founderFx(n); if (fx && fx.pow) m *= fx.pow; }
   m *= 1 + .5 * skillOf(n); /* prestige: skilled warriors */
+  if (DX(n)) m *= DX(n).pow; /* arms, armour, drill and chariots */
   return gearOf(n) * m;
 }
 // ---- mercenaries: a one-time fee buys fighters on a fixed contract; they leave when it runs out ----
@@ -1800,6 +1843,7 @@ function deathRates(n) { return turnCache("dr" + n.id, () => {
   let host = 0; for (const o of metOf(n)) { const d = dipR(n.id, o.id); if (d.war || (d.rel < -20 && bordersTouch(n, o))) host++; } /* raids and skirmishes with hostile neighbors */
   const war = (.0005 + .003 * Math.min(3, host)) * (has(n, "rifling") ? 1.6 : has(n, "gunpowder") ? 1.3 : 1) * ((n.cus || {}).raise === "spartan" ? 1.3 : 1);
   const urban = HM.urban * (has(n, "steam") && !has(n, "germtheory") ? 1.3 : 1); /* factory slums, until clean water */
+  { const X = DX(n); if (X) return { child: child * X.child, acc: acc * X.acc, war: war * X.war, old: .009 * Math.sqrt(HM.d), urban: urban * X.urban }; }
   return { child, acc, war, old: .009 * Math.sqrt(HM.d), urban }; }); }
 /* fewer children: women working outside the home, and schooling. A better life on its own means more children survive */
 const WORK_BIRTH = { split: 1, shared: .98, equal: .7 }, WORK_OUT = { split: 1, shared: 1.05, equal: 1.15 };
@@ -2148,7 +2192,7 @@ const mercPow = m => { const o = G.nations[m.from]; return o && o.alive ? unitPo
 const power = n => n.army * unitPower(n) + .9 * (n.mercs || []).reduce((a, m) => a + m.k * mercPow(m), 0);
 function maxArmy(n) {
   const u = setsOf(n).reduce((a, s) => a + U(s.pop), 0);
-  const rate = { vol: .12, levy: .2, mass: .35 }[n.laws.cons];
+  const rate = { vol: .12, levy: .2, mass: .35 }[n.laws.cons] * (DX(n) ? DX(n).levy : 1); /* the call-up only reaches as far as your lists and captains do */
   return Math.floor((u * rate + 1 + fb(n, "recruit")) * (1 + (cul(n).recruit || 0)) * (cmd(n).cap || 1));
 }
 const unitCost = n => ({ g: Math.round(8 * Math.pow(1.6, n.era)), m: Math.round(6 * Math.pow(1.6, n.era)) });
@@ -2183,7 +2227,7 @@ function bonus(n, ri, key) { // fields are nation-wide; what's built in a region
 function capOf(s, n) {
   if (s.t === 0) return VILLAGE_CAP * (projDone(n || G.nations[s.o], "longhouse") ? 1.25 : 1);
   n = n || G.nations[s.o];
-  const cb = bonus(n, s.r, "cap") + (W.regions[s.r].r === "fish" ? .1 : 0);
+  const cb = bonus(n, s.r, "cap") + (W.regions[s.r].r === "fish" ? .1 : 0) + (DX(n) ? DX(n).cap : 0);
   const hm = secMult(n, "house");
   if (s.t === 1) return 3000 * (1 + cb) * hm;
   return 12000 * (1 + .4 * n.era) * (1 + cb) * hm;
@@ -2255,6 +2299,7 @@ function econ0(n) {
   { const w = WORK_OUT[(n.cus || {}).work] || 1; food *= w; mat *= w; tax *= w; sci *= w; }
   { const fx = founderFx(n); if (fx) { sci *= 1 + (fx.sci || 0); food *= 1 + (fx.food || 0); } } /* a founder at work */
   { const sk = skillOf(n); food *= 1 + .15 * sk; mat *= 1 + .15 * sk; } /* prestige: skilled hunters, farmers and craftsmen */ /* more hands at work: more output (and fewer children) */
+  { const X = DX(n); if (X) { food *= X.food; mat *= X.mat; tax *= X.tax; sci *= X.sci; } if (L.gran === "state") tax *= .95; if (L.taxk === "head") tax *= 1.08; if (L.rule === "law") tax *= 1.03; } /* state granaries cost gold to fill; a head tax is easy to collect; rule of law brings trust */ /* what your discoveries do in the fields, workshops and counting houses */
   food *= secMult(n, "agri"); tax *= secMult(n, "constr") * (1 + .05 * (secF(n, "mach") - 1)); mat *= secMult(n, "mining") * secMult(n, "mach") * secMult(n, "oil"); sci *= secMult(n, "elec");
   for (const k in n.fields || {}) if (FIELDS[k]) bUp += fieldUp(FIELDS[k]) * n.fields[k];
   // academies cost a lot to run, and every scientist and officer draws a salary
@@ -2263,7 +2308,7 @@ function econ0(n) {
   const talent = n.scientists || 0; sci *= 1 + scientistBoost(n);
   const partners = tradePartners(n);
   const peaceful = metOf(n).filter(o => !atWar(n.id, o.id)).length;
-  const tradeLawM = (1 + (C0.trade || 0)) * { prot: .7, bal: 1, free: 1.3 }[L.trade] * (has(n, "globalization") ? 1.4 : 1) * (1 + fb(n, "trade"));
+  const tradeLawM = (1 + (C0.trade || 0)) * { prot: .7, bal: 1, free: 1.3 }[L.trade] * (has(n, "globalization") ? 1.4 : 1) * (1 + fb(n, "trade")) * (DX(n) ? DX(n).trade : 1);
   let tariffedBy = 0; for (const o of turnCache("tariffers", () => G.nations.filter(o => o.alive && o.tariffOn))) if (o.id !== n.id && o.tariffOn[n.id] && !atWar(n.id, o.id)) tariffedBy++;
   const routeGold = (trade + tierTrade + (has(n, "agriculture") ? 1 : .3)) * (1 + .15 * partners.length + .04 * peaceful) * tradeLawM * (1 + .2 * n.era) * stabM
     * secMult(n, "infra") * secMult(n, "ships") * Math.max(.6, 1 - .04 * tariffedBy);
@@ -2271,7 +2316,7 @@ function econ0(n) {
   for (const ri of P0) { const rs = W.regions[ri].r; if (rs && RES[rs].kind === "lux") luxCount[rs] = (luxCount[rs] || 0) + 1; }
   const luxKinds = Object.keys(luxCount).length;
   const luxExtra = Object.values(luxCount).reduce((a, c) => a + c - 1, 0);
-  const luxGold = (luxKinds * .6 + luxExtra * 1.5) * (1 + .3 * n.era) * (L.trade === "prot" ? .6 : 1);
+  const luxGold = (luxKinds * .6 + luxExtra * 1.5 + (DX(n) ? DX(n).goods * .6 : 0)) * (1 + .3 * n.era) * (L.trade === "prot" ? .6 : 1);
   const strat = stratStatus(n);
   const imports = strat.reduce((a, s) => a + s.cost, 0);
   if (tribal(n)) {
@@ -2380,6 +2425,9 @@ function facTargets(n, E) {
   add("commoners", L.focus === "grow" ? 8 : 0, "Growth focus");
   add("commoners", -Math.min(12, crowded * 2), "Overcrowding");
   add("commoners", L.migr === "restrict" ? -6 : 0, "Migration restricted");
+  { const X = DX(n); if (X) { add("commoners", Math.round(X.mood), "Laws, festivals and pride"); add("elders", Math.round(X.elders), "Temples and tombs"); } }
+  if (L.rule === "law") { add("commoners", 4, "Rule of law"); add("merchants", 6, "Rule of law"); add("nobles", -4, "Rule of law"); }
+  if (L.taxk === "head") add("commoners", -6, "Head tax");
   { const gap = Math.abs(trv(n, "open") - { closed: 0, guarded: 50, open: 100 }[outPol(n)]); add("commoners", -Math.round(Math.max(0, gap - 25) * .2), trv(n, "open") > 50 ? "Kept from foreigners" : "Foreigners let in"); } /* a policy at odds with how the people feel about foreigners */
   add("commoners", -Math.min(25, Math.round(E.over * 3)), "Overextended");
   add("elders", { faith: 15, tol: -5, sec: -22 }[L.rel], "Religion law");
@@ -2517,12 +2565,12 @@ const contactR = n => CONTACT_WALK + 2 * scoutSight(n) + (has(n, "sailing") ? 12
 /* travellers: people journey along established routes, from one people they know to the peoples those know, up to about 600 km.
    How far a people's own folk travel follows its Outsiders policy and openness; travellers from far can come to anyone */
 const TRAVEL_R = 30, TRAVEL_SEA = 12; let TRAVEL_WILD = .08;
-const travelF = n => ({ closed: 0, guarded: 1, open: 1.5 }[outPol(n)]) * (.5 + trv(n, "open") / 100);
+const travelF = n => ({ closed: (1 - (DX(n) ? DX(n).enfB : .3)) * .5, guarded: 1, open: 1.5 }[outPol(n)]) * (.5 + trv(n, "open") / 100) * (DX(n) ? DX(n).travel : 1); /* a closed border only holds as well as it's watched */
 function travelRoutes(a, meet) { if (rnd() > .25) return; /* each people's routes are looked at about every 4 years (at 4x the chance) to keep turns quick */ const ca = capSet(a) || setsOf(a)[0]; if (!ca) return; const fa = travelF(a), seen = new Set();
   const pool = []; for (const b of metOf(a)) for (const c of metOf(b)) pool.push([c, 4]);
   if (rnd() < .25) for (const x of nearSets(ca.x, ca.y, TRAVEL_R)) { const c = G.nations[x.o]; if (c && c.alive && c !== a) pool.push([c, TRAVEL_WILD * 16]); } /* across open country, off the known paths: looked at even more rarely */
   for (const [c, w] of pool) { if (c === a || seen.has(c.id)) continue; seen.add(c.id); if (dipR(a.id, c.id).met) continue;
-    const cc = capSet(c) || setsOf(c)[0]; if (!cc) continue; const d = Math.hypot(cc.x - ca.x, cc.y - ca.y); if (d > TRAVEL_R) continue;
+    const cc = capSet(c) || setsOf(c)[0]; if (!cc) continue; const d = Math.hypot(cc.x - ca.x, cc.y - ca.y); if (d > TRAVEL_R + (DX(a) ? DX(a).reach : 0)) continue;
     if (rnd() > .02 * w * (fa + travelF(c))) continue; /* about a 2-3% chance a year along each known route, far less across open country */
     if (!overLand(ca.x, ca.y, cc.x, cc.y) && !(d < TRAVEL_SEA && [a, c].some(o => has(o, "boats") || has(o, "sailing")))) continue; /* across water only on short crossings, by boat */
     meet(a, c);
@@ -2794,7 +2842,7 @@ const bustTell = (n, key, icon, title, text) => { if (!n || n.ai || n.id !== G.p
 /* how well a place holds off sickness: healers and clean living in a tribe, health spending in a nation; medicine later */
 function sickWard(n, x) { if (tribal(n)) return clamp(.4 * healCov(n) + .35 * amenAt(n, x).health, 0, .8); return clamp(.2 + .05 * bud(n).health, 0, .8); }
 /* food put by for bad times */
-function storesOf(n) { if (tribal(n)) return Math.min(1, .6 * structCov(n, "pit") + .5 * structCov(n, "smoke") + .3 * structCov(n, "rack")); return setsOf(n).some(x => builtAt(x, "granary")) ? .6 : .3; }
+function storesOf(n) { const ds = DX(n) ? DX(n).stores + (n.laws.gran === "state" ? .2 : 0) : 0; if (tribal(n)) return Math.min(1, .6 * structCov(n, "pit") + .5 * structCov(n, "smoke") + .3 * structCov(n, "rack") + ds); return Math.min(1, (setsOf(n).some(x => builtAt(x, "granary")) ? .6 : .3) + ds); }
 /* crowd diseases need herds, crowds and contact: a small band of foragers with few neighbors rarely sees one */
 function sickExposure(n) { return turnCache("sx" + n.id, () => { if (!tribal(n)) return 1;
   const con = .3 + .7 * Math.min(1, (metCount(n) + 2 * tradePartners(n).length) / 6);
@@ -2813,7 +2861,7 @@ function stepBusts() {
     for (const o of nearSets(x.x, x.y, rng)) if (o !== x && !o.epi && !immune(o, dz) && Math.hypot(o.x - x.x, o.y - x.y) < rng && G.nations[o.o] && rnd() < EPI_SPREAD * Math.min(2, Math.min(o.pop, 300) / 120) * TIER_DEATH[tierEff(o)] * healthOf(G.nations[o.o]).spread * (dz ? dz.spread || 1 : 1)) startEpi(o, x.epi.sev * (dz ? 1 : .8 + .4 * rnd()), dz);
     if (--x.epi.left <= 0) { if (dz) (x.immD || (x.immD = {}))[dz.k] = G.year + (dz.imm || 30); else x.imm = G.year + 15 + Math.floor(rnd() * 20); delete x.epi; } }
   stepDiseases();
-  for (const x of G.sets) if (!x.epi && !(x.imm > G.year) && G.nations[x.o] && rnd() < healthOf(G.nations[x.o]).spread * sickExposure(G.nations[x.o]) * EPI_SEED * Math.pow(Math.min(300, Math.max(1, x.pop)) / 100, .8) * Math.pow(TIER_DEATH[tierEff(x)], 4) * (x.crowd ? 1.5 : 1) * yrs) startEpi(x, .04 + .06 * rnd());
+  for (const x of G.sets) if (!x.epi && !(x.imm > G.year) && G.nations[x.o] && rnd() < healthOf(G.nations[x.o]).spread * (DX(G.nations[x.o]) ? DX(G.nations[x.o]).spread : 1) * sickExposure(G.nations[x.o]) * EPI_SEED * Math.pow(Math.min(300, Math.max(1, x.pop)) / 100, .8) * Math.pow(TIER_DEATH[tierEff(x)], 4) * (x.crowd ? 1.5 : 1) * yrs) startEpi(x, .04 + .06 * rnd());
   /* droughts: the rains fail over a whole region for a few years. Everyone living there loses people, and farmers lose their harvests */
   const D = G.droughts || (G.droughts = []);
   if (season === 0 && G.sets.length) { let k = 0; const want = DROUGHTS_A_YEAR; while (k < want * 2 && D.filter(q => q.y0 === G.year).length < want) { k++;
@@ -2827,7 +2875,7 @@ function stepBusts() {
   /* harvests: farming peoples have bad years; food stores soften them, and two bad years running bring famine */
   if (season === 3) for (const n of G.nations) { if (!n.alive || !has(n, "agriculture")) continue;
     const dep = tribal(n) ? clamp(timeShare(n, "farm") * 2.5, 0, 1) : .8; if (dep < .1) { n.harv = 0; continue; }
-    const ss = setsOf(n), dry = ss.length && ss.filter(x => x.dry === G.year).length / ss.length > .5, r = rnd(), bad = dry || r < HARVEST_BAD, dire = r < HARVEST_DIRE;
+    const ss = setsOf(n), dry = ss.length && ss.filter(x => x.dry === G.year).length / ss.length > .5, r = rnd(), bad = dry || r < HARVEST_BAD * (DX(n) ? DX(n).harv : 1), dire = r < HARVEST_DIRE;
     const prev = n.harv || 0; n.harv = bad ? (dire ? 2 : 1) : 0;
     if (!bad) continue;
     const rate = dep * (dire ? .015 : .006) * (prev ? 2 : 1) * (1 - .7 * storesOf(n)); n.harvL = { left: TPY, rate, famine: !!prev };
@@ -3272,7 +3320,7 @@ function processNation(n) {
   tally(n, "b", bornY); tally(n, "d", dCh, "childhood illness"); tally(n, "d", dAc, "accidents"); tally(n, "d", dWa, "skirmishes and raids"); tally(n, "d", dOl, "old age");
   /* every year a few families leave to live among a neighboring people: more when the people are unhappy, hungry or crowded */
   { const mood = n.fac && n.fac.commoners != null ? clamp(2 - n.fac.commoners / 50, .4, 2.5) : 1, room = roomOf(n);
-    const rate = LEAVE_RATE * (scripted(n) ? .25 : 1) * mood * (room < 1 && !scripted(n) ? 1 + 2 * (1 - room) : 1) * (sr < 0 ? 3 : 1) * ((n.laws.migr || "free") === "restrict" ? .3 : 1);
+    const rate = LEAVE_RATE * (scripted(n) ? .25 : 1) * mood * (room < 1 && !scripted(n) ? 1 + 2 * (1 - room) : 1) * (sr < 0 ? 3 : 1) * ((n.laws.migr || "free") === "restrict" ? .3 + .7 * (1 - enfB(n)) : 1); /* a ban on leaving only holds as well as the borders are watched */
     let lf = 0; for (const s of sets) { const l = s.pop * rate * yrs; s.pop = Math.max(2, s.pop - l); lf += l; }
     tally(n, "l", lf); n.leaveAcc = (n.leaveAcc || 0) + lf;
     if (n.leaveAcc >= 1) { const k = Math.floor(n.leaveAcc); n.leaveAcc -= k; leaveTo(n, k); } }
@@ -3283,7 +3331,7 @@ function processNation(n) {
     const cap = capOf(s, n), T = TIERS[s.t];
     // villages send people out when full; towns and cities start pushing people to the countryside as they get crowded
     const start = s.t === 0 ? .94 : .6, push = s.t === 0 ? 1 : clamp((s.pop / cap - start) / (.97 - start), 0, 1);
-    if (sr < 0 || (n.laws.migr || "free") === "restrict" || (scripted(n) && !n.ancFree)) { s.crowd = false; continue; } /* the old cultures refill their own villages */
+    if (sr < 0 || ((n.laws.migr || "free") === "restrict" && rnd() < enfB(n)) || (scripted(n) && !n.ancFree)) { s.crowd = false; continue; } /* without border watch and a census, some families still slip away to found villages */ /* the old cultures refill their own villages */
     if (s.t >= 1 && s.g > 0 && n.ai && !scripted(n)) { const out = s.g * .3; s.pop -= out; s.ov = (s.ov || 0) + out; } // part of every town's growth heads for the countryside
     if (s.pop >= (n.ai && s.t === 0 && has(n, "agriculture") && !scripted(n) ? Math.min(cap * start, 70) : cap * start)) /* foragers keep one camp until it's full: splitting doesn't widen their hunting lands */ s.ov = (s.ov || 0) + s.pop * T.emi * push * (n.laws.focus === "grow" ? 1.3 : 1) * TD; /* other peoples send settlers out once a village passes about 70 families */
     else if (s.t === 0) { s.crowd = false; continue; }
@@ -3514,7 +3562,7 @@ const battleOdds = r => { const q = Math.pow(Math.max(.01, r), 2.5); return isFi
 function defenseOf(s) {
   const d = G.nations[s.o], R = W.regions[s.r], b = B(d.id, s.r);
   const units = forces(d) * .8 / Math.sqrt(Math.max(1, sizeOf(d) * 2)) + .5;
-  const m = TIERS[s.t].def + fb(d, "def") + bldB(d, s.r, "def") + (builtAt(s, "palisade") ? .35 : builtAt(s, "ditch") ? .15 : 0) + .25 * bigF(s) + (builtAt(s, "watch") ? .05 : 0) + (builtAt(s, "rampart") ? .5 : 0) + (R.t === "mountain" ? .3 : 0) + (R.t === "forest" || R.t === "jungle" ? .1 : 0) + (s.id === d.cap ? .3 : 0);
+  const m = TIERS[s.t].def + fb(d, "def") + bldB(d, s.r, "def") + (DX(d) ? DX(d).def * (s.t >= 1 || !DX(d).def ? 1 : .5) : 0) + (builtAt(s, "palisade") ? .35 : builtAt(s, "ditch") ? .15 : 0) + .25 * bigF(s) + (builtAt(s, "watch") ? .05 : 0) + (builtAt(s, "rampart") ? .5 : 0) + (R.t === "mountain" ? .3 : 0) + (R.t === "forest" || R.t === "jungle" ? .1 : 0) + (s.id === d.cap ? .3 : 0);
   const mil = U(s.pop) * .3, qg = unitPower(d) * m * 1.1, qm = gearOf(d) * fedOf(d) * m * 1.1, k = defMult(d) * garrisonMult(d); /* warriors and the village's own people, fighting for their homes behind whatever walls they have */
   return { units, mil, q: (units * qg + mil * qm) * k / Math.max(1e-9, units + mil), power: (units * qg + mil * qm) * k }; /* claimed land left unguarded is easier to break into */ // claimed land left unguarded is easier to break into
 }
@@ -3679,6 +3727,7 @@ function aiTurn(n) {
   // laws & government (the old cultures keep their own ways)
   if (!scripted(n)) { if (n.gold < 0 || E.goldNet < -1) n.laws.tax = "high"; else if (n.stab < 35) n.laws.tax = "low"; else n.laws.tax = "normal";
   if (has(n, "currency") && n.pers === "trader") n.laws.trade = "free";
+  if (has(n, "lawcodes") && (n.pers === "trader" || n.pers === "builder")) n.laws.rule = "law"; if (has(n, "stores") && E.surplus < 0) n.laws.gran = "state";
   if (has(n, "steam")) n.laws.labor = n.stab < 45 ? "rights" : "unreg";
   if (has(n, "printing") && !n.laws.press) n.laws.press = "cens";
   if (n.pers === "aggressive" && has(n, "bronze")) n.laws.focus = "mil";
