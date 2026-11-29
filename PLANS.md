@@ -338,8 +338,8 @@ Mastering an age instead of rushing through it.
 ## Bronze comes from metal, and spreads (built)
 
 - Entering the Bronze Age needs bronze-working as well as the old matters settled. The Elders card shows whether your people know it.
-- It arises on its own only in the real homelands (Anatolia, Armenia, the Caucasus, Persia, the Levant, Mesopotamia, the Balkans), from 3300 BCE: about a 2% chance a year once a people's elders are ready.
-- Everywhere else it spreads through contact: about 1.2% a year per bronze-working people you know (any people not yet in the Bronze Age, tribe or state), ×1.5 if you trade with them, ×1.3 for herders. Foragers (no farming) take it up at a quarter of that rate.
+- It arises on its own only in the real homelands (Anatolia, Armenia, the Caucasus, Persia, the Levant, Mesopotamia and the Aegean), from 3300 BCE: about a 2% chance a year. The Balkans have ore but learn it from neighbours (they had early copper; tin-bronze came later).
+- Everywhere else it spreads through contact: about 0.15% a year per bronze-working people you know (any people not yet in the Bronze Age, tribe or state), counting at most 3 teachers; a far-off acquaintance (beyond about 12 map units) teaches a tenth as well as a neighbour, since smelting is learned up close. Then ×1.5 if you trade with them, ×1.3 for herders. Foragers (no farming) take it up at a quarter of that rate.
 - Smiths need copper or tin: in your own land (the real ore lands: Anatolia, the Caucasus, Iran, Oman, the Balkans, the Alps, Bohemia, Iberia, Cornwall, Ireland, the Urals and Kazakh steppe, the Altai, Yunnan and south China, Malaya and others) or from a trading partner who has it.
 - Where there was never a Bronze Age (Africa south of the Sahara, Australia, New Guinea, New Zealand), only ironworkers of the Classical Age can bring metal.
 - You get a popup when your people learn it, and the first time it reaches a people you know.
@@ -380,3 +380,12 @@ Agreed design, to be built into the research-by-sector overhaul (not onto the cu
 - **Learned knowledge** (needs teachers, practice or materials) is never picked up, but is **cheaper to research** when neighbours know it (up to 60%, as now). Formal agreements (alliances, trade pacts) only make it cheaper too, never free. Examples: Masonry, Writing, Mathematics, Currency, Construction, Astronomy, Navigation, Printing, medicine, and ideas like Monarchy, Philosophy, Republic, Democracy.
 - **Guarded knowledge** (the cutting edge of its age, kept close) gets **no help from neighbours**: full cost. Examples: Bronze Working, Iron Working, Chivalry, Gunpowder, Rifling, Steam, Combustion, Flight, Fission, Rocketry, Computers, Robotics. (Learning metalworking from neighbours, as now, only lets you enter the Bronze Age.)
 - **The means to handle it:** you can only pick up or get help with something whose prerequisites you already have, and only from your own age or earlier: a Stone Age people gets nothing from a neighbour's iron, and nobody gets muskets without gunpowder and metalworking.
+
+## Travel routes and the Bell Beaker people (built)
+
+- Travellers journey along established routes: each year a people may meet the peoples its contacts know (about a 2–3% chance per route), up to about 600 km away. Across water only on short crossings by boat.
+- Off the known paths, across open country within the same range, much more rarely.
+- How far your own people travel follows your Outsiders policy and Openness (Closed: they don't travel out; Guarded: some; Open: freely). Travellers from far can reach anyone, at their own policy's rate.
+- Popup the first time your travellers reach a far people, or far travellers reach you.
+- Bell Beaker chapter: about 2800 BCE the Bell Beaker people arise on the Tagus with copper; they spread to southern Gaul (2600), Brittany and the Rhine (2500) and Britain (2450); in Britain they become the Wessex culture with bronze (2200).
+- Cost: each people looks at its routes about every 4 years (at 4× the chance). Phone turns at 3600 BCE went from about 280 to about 380 ms at 4× slowdown.
