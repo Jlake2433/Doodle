@@ -347,8 +347,10 @@ function learnDisc(n, d, how) { const L = discLv(n, d.id) + 1; (n.disc || (n.dis
 /* your scholars' work is split between the sectors by your weights; each sector finishes what it can */
 /* what your discoveries do, worked out once a turn: each one acts through the part of life it really touches */
 const enfB = n => DX(n) ? DX(n).enfB : tribal(n) ? .8 : .5; /* how well your borders and lists hold your Migration and Outsiders laws (a tribe knows everyone) */
-const DX = n => n && n.disc ? dfx(n) : null; /* only peoples past the Stone Age have discoveries */
-function dfx(n) { return turnCache("dfx" + n.id, () => { const D = n.disc || {}, L = id => D[id] || 0, ss = setsOf(n), P = Math.max(1, ss.reduce((a, x) => a + x.pop, 0));
+let dfxBusy = false;
+const DX = n => n && n.disc && !dfxBusy ? dfx(n) : null; /* only peoples past the Stone Age have discoveries (and not while they're being worked out) */
+function dfx(n) { return turnCache("dfx" + n.id, () => { dfxBusy = true; try { return dfx0(n); } finally { dfxBusy = false; } }); }
+function dfx0(n) { return (() => { const D = n.disc || {}, L = id => D[id] || 0, ss = setsOf(n), P = Math.max(1, ss.reduce((a, x) => a + x.pop, 0));
   const share = f => ss.reduce((a, x) => a + (f(W.regions[x.r], x) ? x.pop : 0), 0) / P;
   const river = share(R => RIVERS.has(R.n)), dry = share(R => R.t === "desert" || R.t === "steppe"), hills = share(R => R.t === "mountain"), steppe = share(R => R.t === "steppe" || R.t === "mountain"), flat = share(R => R.t === "plains" || R.t === "steppe" || R.t === "grass"), coast = share(R => R.c);
   const crowd = ss.reduce((a, x) => a + Math.min(1, x.pop / Math.max(1, capOf(x, n))) * x.pop, 0) / P, warm = share(R => Math.abs(R.lat) < 45), olive = share(R => Math.abs(R.lat) > 28 && Math.abs(R.lat) < 45 && R.t !== "desert");
@@ -381,7 +383,7 @@ function dfx(n) { return turnCache("dfx" + n.id, () => { const D = n.disc || {},
   f.mood += 3 * L("lawcodes") + 3 * !!L("courts") + 2 * !!L("oracles") + 3 * !!L("festivals") + 3 * L("monuments") + 2 * !!L("wisdom") + (L("godking") && ["monarchy", "godking"].includes(n.gov) ? 4 : 0);
   f.elders += 4 * L("temples") + 3 * !!L("afterlife") + 2 * L("monuments");
   f.assim *= 1 + .2 * !!L("epics") + .15 * !!L("festivals") + .1 * L("lawcodes") + .1 * L("scribal") + .1 * !!L("temples");
-  return f; }); }
+  return f; })(); }
 function sectorResearch(n) { migrateDisc(n); const w = secWeights(n), P = n.secP || (n.secP = {}), open = Object.keys(RSECS).filter(s => secTarget(n, s));
   const tw = open.reduce((a, s) => a + w[s], 0); if (tw > 0 && n.sciPts > 0) { for (const s of open) P[s] = (P[s] || 0) + n.sciPts * w[s] / tw; n.sciPts = 0; }
   for (const s of open) { let guard = 0, d; while (guard++ < 4 && (d = secTarget(n, s)) && P[s] >= discCost(n, d)) { P[s] -= discCost(n, d); if (n.secPick && n.secPick[s] === d.id && discLv(n, d.id) + 1 >= discMax(d)) delete n.secPick[s]; learnDisc(n, d, "res"); } }
