@@ -368,5 +368,6 @@ Through the Bronze Age collapse (about 1000 BCE). Each stage names who acts; if 
   - Open: from any neighbour you've met who has ore or works bronze.
 - How much actually happens depends on your people's **Openness** trait (Insular 0 to Open 100), which drifts with contact, trade and newcomers. Learning metal and farming from neighbours runs at policy (Closed ×0.5, Guarded ×1, Open ×1.5) × (0.5 + Openness/100): from ×0.25 to ×2.25. A formal trade partner still adds ×1.5.
 - A policy at odds with how your people feel makes the commoners unhappy: Closed on an open people ("Kept from foreigners") or Open on an insular one ("Foreigners let in"), up to −15 mood. Guarded rarely matters.
+- Over time your people grow used to the policy: it pulls their Openness target 20 points toward it (Closed down, Open up), and the trait drifts there at its usual pace (a few decades), so the unhappiness fades.
 - AI peoples use their attitude toward outsiders: keeps to itself → Closed, wary → Guarded, friendly → Open, with their own Openness on top.
 - When metal reaches you through your people's own swapping, the popup says so.

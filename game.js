@@ -794,7 +794,7 @@ const TRAITS = {
   ind:  { name: "Work ethic", lo: "Idle", hi: "Industrious", icon: "⚒️", d: "Grows when many hands build and make things. Industrious people gather more materials." },
   mar:  { name: "Martial spirit", lo: "Peaceable", hi: "Warlike", icon: "⚔️", d: "Grows with many warriors and with war. Warlike people cheer the warriors; peaceable ones resent them." },
   pie:  { name: "Piety", lo: "Worldly", hi: "Devout", icon: "🕯️", d: "Grows with elders, shrines and temples. Devout people follow the elders." },
-  open: { name: "Openness", lo: "Insular", hi: "Open", icon: "🧭", d: "Grows with contact, trade and newcomers living among you. Open people accept newcomers more easily and pick up more from their neighbours; a people kept against its nature by the Outsiders policy grows unhappy." },
+  open: { name: "Openness", lo: "Insular", hi: "Open", icon: "🧭", d: "Grows with contact, trade and newcomers living among you. Open people accept newcomers more easily and pick up more from their neighbours; a people kept against its nature by the Outsiders policy grows unhappy, but slowly grows used to it." },
   con:  { name: "Temper", lo: "Restless", hi: "Content", icon: "🙂", d: "Follows the people's mood over the years. Content people keep trusting their leaders; restless ones lose trust faster." } };
 function traitTargets(n, E, H) { const tr = tribal(n), sh = k => tr ? timeShare(n, k) : 0, wars = warsOf(n).length;
   const ks = Object.keys(FACTIONS).filter(k => facActive(n, k)), mood = ks.length ? ks.reduce((a, k) => a + n.fac[k], 0) / ks.length : 50;
@@ -812,6 +812,7 @@ function stepTraits(n, E, H) { const tg = traitTargets(n, E, H), yrs = STEP / TP
   const T = n.trait;
   for (const k in TRAITS) tg[k] += relNudge(n, k) + cusNudge(n, k);
   if (projDone(n, "mound")) tg.pie += 8; if (tribal(n)) tg.open += 6 * structCov(n, "post");
+  tg.open += { closed: -20, guarded: 0, open: 20 }[outPol(n)]; /* over the years a people grows used to the Outsiders policy it lives under */
   for (const k in TRAITS) { const t = clamp(tg[k], 0, 100), r = k === "res" ? (t > T[k] ? .2 : .03) : .06; T[k] += (t - T[k]) * (1 - Math.pow(1 - r, yrs)); }
   n.traitT = tg; }
 const trv = (n, k) => n.trait && n.trait[k] != null ? n.trait[k] : 50;
