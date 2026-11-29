@@ -3009,7 +3009,7 @@ function processNation(n) {
   const HM = healthOf(n), birthE = birthLife(n, sr) * birthWork(n) * birthSchool(n), deathE = HM.d, heal = TB && roleOpen(n, "healer") ? 1 - .06 * healCov(n) : 1, hb = TB ? 1 : 1 - .02 * bud(n).health;
   const wg = 1 - .3 * (1 - warGrowth(n));
   const rebound = n.ancCap ? 1 + .5 * clamp(1 - popOf(n) / n.ancCap, 0, .6) : 1; /* a land emptied by hard times fills back up: more children survive */
-  checkDangers(n); if (TB && (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0)) { learnFarming(n); if (!resOpen(n)) learnMetal(n); }
+  checkDangers(n); if (STEP > 1 ? rnd() < STEP / TPY : Math.floor((G.month || 0) / 3) === 0) { if (TB) learnFarming(n); if (!resOpen(n)) learnMetal(n); } /* any people not yet in the Bronze Age can learn metal, tribe or state */
   const forage = TB && !has(n, "agriculture") ? .82 * forageLimit(n) : 1;
   let bornY = 0, diedY = 0, dCh = 0, dAc = 0, dWa = 0, dOl = 0; const DR = deathRates(n);
   for (const s of sets) {
