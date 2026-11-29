@@ -395,9 +395,9 @@ Agreed design, to be built into the research-by-sector overhaul (not onto the cu
 - No scripted history after the Bronze Age: after about 1000 BCE the world's story should unfold uniquely in each game. The heirs' chapters stop at the Bronze Age collapse.
 - Start dates for players (begin in a later year): maybe later, not now.
 - Phone speed: later, once the first pre-Bronze-Age stretch is complete, together with a small loading indicator to hide the wait between turns.
-- Next: research by sector and national building (design below, for review).
+- Research by sector and national building: built (below).
 
-## Research by sector (design, for review)
+## Research by sector (built)
 
 Stone Age elder talks stay as they are. From the Bronze Age, research works by sector:
 
@@ -542,7 +542,7 @@ Every law has an enforcement level from related discoveries; what isn't enforced
 ### Later ages
 For now each later technology becomes a milestone in its sector so the whole game keeps working. Then the smaller steps are written out one age at a time. Philosophy, Logic, Mathematics proper and the other sciences come in the next age and open new governments and policies.
 
-## National building (design, for review)
+## National building (built)
 
 Replaces per-settlement buildings and the Stone Age tribal works (one system for the whole game).
 
@@ -553,3 +553,13 @@ Replaces per-settlement buildings and the Stone Age tribal works (one system for
 - **Each settlement shows a summary only:** how developed it is in each area (food stores, defence, faith, trade, health, housing) and what it's short of. No building lists.
 - **In the Stone Age** the same rules apply with builders' hours instead of money: your builders' work is shared out among your camps by your shares.
 - **Storage:** each settlement keeps a few development levels per area instead of a list of buildings: much smaller saves.
+
+### How it was built
+
+- **Levels:** layered discoveries have levels (for example Basic geometry → Advanced geometry, Irrigation ditches → Great canals); each level costs 1.5× the last and does more.
+- **Costs:** a small discovery costs about 7% of the age's base; a milestone costs what its technology did. About 70 of the Bronze Age's 100 discoveries plus the field levels bring the next age, roughly as long as before.
+- **Neighbours:** learned and common discoveries cost up to 60% less when bordering, trading or allied peoples know them; common ones can also be picked up outright each year (about 2% per neighbour who knows it, times your Outsiders policy and Openness, up to 4 neighbours). Guarded ones get no help.
+- **Effects** act through the existing systems: food (plough, irrigation by river and dry land, terraces on hills, seasonal pastures on steppe and hills, dairy, seed selection, fallow on crowded land), food stores against droughts and famine (granaries, cheese, royal stores, temples, State granaries), failed harvests (calendar, irrigation, improved strains), goods to sell (wine, oil, linen, wool, honey, cheese, leather, bronze ware, faience, glass, dyed cloth), materials (workshops, potter's wheel, charcoal, mines, joinery, donkeys), trade income (markets, weights, seals, caravans, harbours, roads, inns, credit, star steering), taxes collected (tallies, census, tax collectors, tribute; without them about 10% goes uncollected), research (archives, scribal schools), how many settlements can be run (relays, scribes, provinces, horses, roads, writing), army strength (bronze arms, armour, drill, chariots on open land, composite bows, camps, siege, a standing guard), defence (walls, border watch, signals), deaths (bone-setting, wound care, armour, wells, prepared remedies, medical texts, paved streets; deep mines add accidents), the call-up (levies, census), mood (law codes, courts, oracles, festivals, monuments, wisdom, divine kingship), the elders (temples, tombs), newcomers taking up your ways (epics, festivals, laws, scribes, temples), travel (inns, maps, roads, horses, caravans), sickness spreading (keeping the sick apart, animal healing), room in towns (vaults, mudbrick, cisterns) and scouting (horses).
+- **Enforcement:** border holding = 30% + 40% with Border watch + 30% with a Census. Restricted migration lets families leave and found villages in proportion to what isn't held; a Closed Outsiders policy lets some of your people travel out in the same proportion.
+- **New governments:** Council (Assemblies) and God-king (Divine kingship). **New laws:** Justice (Custom & chiefs / Rule of law), Granaries (Each family's own / State granaries), Tax on (Land / Heads).
+- **National building:** Stone Age villages plan their own works by need (homes and water first, defences when raiders threaten), with your share of builders' time for each; great works stay your orders. Later, each province builds by need from the Production budget (about 60% of it goes to building), AI peoples too; region buildings now actually take effect. You set each province's share from its map card.
