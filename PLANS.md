@@ -241,6 +241,7 @@ Measured over 400 years (3600 to 3200 BCE):
 
 - Agriculture can only arise on its own in the real farming homelands: the Levant, Mesopotamia, Anatolia, Persia, Lower Egypt, the Indus, the North China Plain, the Loess Plateau, Jiangnan, New Guinea, Central Mexico, Peru, Bolivia, Ethiopia, Mali and the Midwest.
 - Everywhere else a people can take it up only from farmers it knows (the ancient cultures count), on land that can be farmed (fertile lowlands, plains, forest, jungle or steppe, below 58° latitude): about a 0.5% chance a year per farming contact, roughly the real pace of a kilometer a year. You get a popup when your elders can discuss it; until then it's locked ("No farmers we know of yet").
+- Peoples who start in lands that had already farmed for centuries by 3600 BCE start knowing Agriculture: most of Europe (Iberia to Ukraine, Britain and Ireland, southern Scandinavia excluded), Anatolia, the Caucasus, the Levant, Mesopotamia, Persia, Turkmenia, Baluchistan, Egypt and Nubia, the Indus and Punjab, northern and central China, Manchuria and New Guinea. You too, if you start there.
 - Fixed: every people started with Agriculture preset as its research, and the research chooser always picked it first, so all tribes farmed within 75 years.
 - Foragers:
   - births ×0.82 (mothers on the move space their children further apart)
@@ -338,10 +339,12 @@ Mastering an age instead of rushing through it.
 
 - Entering the Bronze Age needs bronze-working as well as the old matters settled. The Elders card shows whether your people know it.
 - It arises on its own only in the real homelands (Anatolia, Armenia, the Caucasus, Persia, the Levant, Mesopotamia, the Balkans), from 3300 BCE: about a 2% chance a year once a people's elders are ready.
-- Everywhere else it spreads through contact: about 0.35% a year per bronze-working people you know, ×1.5 if you trade with them, ×1.3 for herders. Foragers (no farming) take it up at a quarter of that rate.
+- Everywhere else it spreads through contact: about 1.2% a year per bronze-working people you know (any people not yet in the Bronze Age, tribe or state), ×1.5 if you trade with them, ×1.3 for herders. Foragers (no farming) take it up at a quarter of that rate.
 - Smiths need copper or tin: in your own land (the real ore lands: Anatolia, the Caucasus, Iran, Oman, the Balkans, the Alps, Bohemia, Iberia, Cornwall, Ireland, the Urals and Kazakh steppe, the Altai, Yunnan and south China, Malaya and others) or from a trading partner who has it.
 - Where there was never a Bronze Age (Africa south of the Sahara, Australia, New Guinea, New Zealand), only ironworkers of the Classical Age can bring metal.
 - You get a popup when your people learn it, and the first time it reaches a people you know.
+
+- The early farming lands start more crowded (Europe ×2.5; the Near East, Egypt, the Indus and China ×1.6), and the cold north and the deserts thinner, with about the same number of peoples in the world. Before, Europe started almost empty and bronze couldn't cross it.
 
 ## The heirs' next chapters (built)
 

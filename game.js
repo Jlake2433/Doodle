@@ -1081,6 +1081,10 @@ function newNation(name, color, ri, ai, pers, culture, at) {
    the cold north and the deserts far fewer */
 const SEED_FARM = new Set(["Portugal", "Castile", "Aragon", "Aquitaine", "Northern Gaul", "Provence", "England", "Ireland", "Low Countries", "Rhineland", "North Germany", "Alps", "Northern Italy", "Southern Italy",
   "Denmark", "Poland", "Bohemia", "Hungary", "Western Balkans", "Wallachia", "Greece", "Thrace", "Ukraine", "Anatolia", "Levant", "Lower Egypt", "Indus", "Punjab", "North China Plain", "Loess Plateau", "Jiangnan"]);
+/* lands where peoples had farmed for centuries or millennia by 3600 BCE: their peoples start knowing Agriculture */
+const START_FARM = new Set(["Portugal", "Castile", "Aragon", "Aquitaine", "Northern Gaul", "Provence", "England", "Ireland", "Scotland", "Low Countries", "Rhineland", "North Germany", "Alps", "Northern Italy", "Southern Italy",
+  "Denmark", "Poland", "Bohemia", "Hungary", "Western Balkans", "Wallachia", "Greece", "Thrace", "Ukraine", "Anatolia", "Armenia", "Caucasus", "Levant", "Mesopotamia", "Persia", "Turkmenia", "Baluchistan",
+  "Lower Egypt", "Nubia", "Indus", "Punjab", "North China Plain", "Loess Plateau", "Jiangnan", "Manchuria", "New Guinea"]);
 const SEED_HOT = new Set(["Anatolia", "Levant", "Lower Egypt", "Indus", "Punjab", "North China Plain", "Loess Plateau", "Jiangnan"]); /* already crowded: big, rich lands */
 function seedDense(reg) { if (SEED_FARM.has(reg.n)) return SEED_HOT.has(reg.n) ? 1.6 : 2.5; return (Math.abs(reg.lat) > 55 ? .5 : 1) * (reg.t === "desert" || reg.t === "tundra" ? .6 : 1); }
 function newGame(opts) {
@@ -1130,11 +1134,13 @@ function newGame(opts) {
         addTribe(reg.i, { x, y }); made++; const q = [x, y]; (occ.get(key(x, y)) || occ.set(key(x, y), []).get(key(x, y))).push(q); } }
   }
   for (const x of G.sets) { const k = plotAt(x.x, x.y); for (const j of [k, ...plotNbrs(k)]) if (plotOwner(j) < 0 && plotLand(j)) setPlot(j, x.o); } /* each first village owns its home range */
+  for (const n of G.nations) { const c = setsOf(n)[0]; if (n.anc || !c || !START_FARM.has(W.regions[c.r].n)) continue; /* the old farming lands already farm */
+    for (const t of ["herbs", "agriculture"]) if (!n.techs.includes(t)) n.techs.push(t); n.agriOk = true; n.agriWhy = "start"; if (n.research === "agriculture") n.research = null; }
   for (const n of G.nations) if (n.ai && !scripted(n)) { n.simple = true; n.L = .98; } /* peoples start simple; those around you switch to full detail on the first turn */
   G.exp = new Array(NR).fill(0); G.fog = [];
   for (let i = 0; i < 4; i++) growBorders();
   updateContacts(); updateExplore();
-  log(`The ${nm(P())} is born: a single village of ${START_POP} people in ${W.regions[start].n}.`, "🔥");
+  log(`The ${nm(P())} is born: a single village of ${START_POP} people in ${W.regions[start].n}.${has(P(), "agriculture") ? " Like the peoples around them, they already know how to farm." : ""}`, "🔥");
 }
 
 // ================= SETTLEMENT ACTIONS =================
