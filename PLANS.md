@@ -581,3 +581,9 @@ Works you order for the whole people (Production tab in the Stone Age, Develop t
 - Border posts (Border watch, 3 levels, 3 years): border holding +15% per level (Migration and Outsiders laws), raid deaths −7%, frontier defence +0.03.
 - Roads between towns (the Wheel, 3 levels, 5 years): trade +5%, +2 settlements you can run, travel +10% per level.
 AI peoples order them now and then when they can afford it.
+
+## Stone Age only mode (built)
+
+- New-game setup has a Mode choice: **Stone Age only** (the default while we work on this age) or Full game.
+- In Stone Age only, the game ends the moment your people enter the Bronze Age (from the elders or the "enter the next age" button), with a summary: the year and how long it took, families, villages and towns, land, peoples you know, old matters settled, prestige, and how you got farming and metal.
+- Focus: the Stone Age until this mode feels finished.

@@ -1351,7 +1351,7 @@ const SEED_HOT = new Set(["Anatolia", "Levant", "Lower Egypt", "Indus", "Punjab"
 function seedDense(reg) { if (SEED_FARM.has(reg.n)) return SEED_HOT.has(reg.n) ? 1.6 : 2.5; return (Math.abs(reg.lat) > 55 ? .5 : 1) * (reg.t === "desert" || reg.t === "tundra" ? .6 : 1); }
 function newGame(opts) {
   reachCache.clear(); resetCells();
-  G = { v: 2, turn: 1, tt: 0, month: 0, year: -3600, player: 0, nations: [], regions: [], sets: [], sid: 1, sv: 0, bld: {}, cons: {}, dip: {}, news: [], diff: opts.diff, over: false, nextEvent: 4, lastReport: [] };
+  G = { v: 2, turn: 1, tt: 0, month: 0, year: -3600, player: 0, nations: [], regions: [], sets: [], sid: 1, sv: 0, bld: {}, cons: {}, dip: {}, news: [], diff: opts.diff, over: false, nextEvent: 4, lastReport: [], stoneOnly: !!opts.stone };
   for (let i = 0; i < NR; i++) G.regions.push({ i, ctrl: -1 });
   const start = RID[opts.start];
   newNation(opts.name, opts.color, start, false, "builder", opts.cul || "mixed");
@@ -4236,6 +4236,7 @@ function endTurn() {
   setTD();
   const me = P();
   if (!G.over && (!me.alive || !setsOf(me).length)) { me.alive = false; defeat(); }
+  stoneEnd();
   if (me.alive && terrCount(me) >= Math.ceil(NR * .4)) victory(me, "domination");
   const rival = G.nations.find(n => n.alive && n.ai && terrCount(n) >= Math.ceil(NR * .5));
   if (rival && !G.over) { G.over = true; G.outcome = { win: false, why: `The ${nm(rival)} now rules half the world. Your story ends here.` }; }
@@ -4248,6 +4249,13 @@ function endTurn() {
 }
 function score(n) { const sets = setsOf(n); return Math.round(terrCount(n) * 25 + sets.reduce((a, s) => a + U(s.pop) * 2 + s.t * 4, 0) + n.techs.length * 8 + n.army); }
 function ranking() { return G.nations.filter(n => n.alive).sort((a, b) => score(b) - score(a)); }
+/* Stone Age only: the game ends as your people enter the Bronze Age */
+function stoneEnd() { const n = P(); if (!G || !G.stoneOnly || G.over || !n || n.era < 1) return false;
+  const st = eraTechs(0), got = st.filter(t => has(n, t.id)).length, met = metOf(n).length, yrs = G.year - -3600 - (G.year > 0 ? 1 : 0);
+  G.over = true; G.outcome = { win: true, stone: true, why: `Your people have entered the Bronze Age in ${yearTxt(G.year)}, ${yrs} years after they began.`,
+    lines: [["Families", fmtP(popOf(n))], ["Villages and towns", setsOf(n).length], ["Land", `${plotsOf(n).length} plots`], ["Peoples you know", met], ["Old matters settled", `${got} of ${st.length}`], ["Prestige", `${Math.round(n.prest || 0)}`],
+      ["Farming", has(n, "agriculture") ? (n.agriWhy === "start" ? "known from the start" : n.agriWhy === "home" ? "your own" : "learned from neighbours") : "never"], ["Metal", n.metalWhy === "home" ? "your own smiths" : n.metalSwap ? `swapped from the ${n.metalSwap}` : "learned from neighbours"]] };
+  return true; }
 function victory(n, why) { if (G.over || n.id !== G.player) return; G.over = true; G.outcome = { win: true, why: why === "science" ? "Your colonists have landed on Mars. From a village of thirty people to a new world among the stars: humanity's future is yours." : "Your nation now controls 40% of the world's territories. No power on Earth can rival you." }; }
 function defeat() { G.fogAll = true; G.over = true; G.outcome = { win: false, why: "Your nation has fallen. Its story lives on only in the history books of others." }; }
 
@@ -5618,7 +5626,7 @@ panel.addEventListener("click", e => {
     case "pdel": { const x = setById(prodSet); if (!x) break; const i = +b.dataset.k, c = Math.max(1, +b.dataset.c || 1), id = x.pq[i], it = itemOf(id); x.pq.splice(i, c); if (x.qpId && !x.pq.includes(x.qpId)) { x.qp = 0; x.qpId = null; } if (it && !it.repeat) n.mat += it.mat; refresh(); break; }
     case "pdir": { const x = setById(prodSet); if (!x) break; x.expDir = b.dataset.v === "all" ? null : +b.dataset.v; G.sv++; dirty = true; refresh(); break; }
     case "claim": startClaim(); break;
-    case "advance": advanceNow(n); hud(); dirty = true; break;
+    case "advance": advanceNow(n); hud(); dirty = true; if (stoneEnd()) showEnd(); break;
     case "pexp": { const x = setById(prodSet); if (!x) break; x.exp = clamp((x.exp || 0) + +b.dataset.v, 0, EXP_MAX); toast(+b.dataset.v > 0 ? `${x.name} claims more land` : `${x.name} pulls its borders back`); G.sv++; dirty = true; refresh(); break; }
     case "prodAt": { prodSet = +b.dataset.s; closeSheet(); openPanel("develop"); break; }
     case "renameCity": { const x = setById(+b.dataset.s); showModal(`<h2>Rename ${esc(x.name)}</h2><label class="fld">New name<input id="nmCity" maxlength="18" value="${esc(x.name)}"></label><div class="row"><button class="btn ghost" data-m="no">Cancel</button><button class="btn" data-m="ok">Rename</button></div>`, a => { const v = (modal.querySelector("#nmCity").value || "").trim(); if (a === "ok" && v) { x.name = v.slice(0, 18); G.sv++; saveSoon(); dirty = true; toast(`Renamed to ${x.name}`); } }); break; }
@@ -5924,6 +5932,7 @@ $("endTurn").onclick = () => {
 };
 function showEnd() {
   const o = G.outcome;
+  if (o.stone) return showModal(`<div class="mi">🌅</div><h2>The Stone Age is over</h2><p>${esc(o.why)}</p><div class="card">${o.lines.map(([k, v]) => line(esc(k), esc(String(v)))).join("")}</div><div class="row"><button class="btn ghost" data-m="look">Look at the map</button><button class="btn" data-m="new">New game</button></div>`, a => { if (a === "new") { clearSave(); G = null; showTitle(); } });
   showModal(`<div class="mi">${o.win ? "🏆" : "🏚️"}</div><h2>${o.win ? "Victory!" : "The End"}</h2><p>${esc(o.why)}</p><p class="muted">Final score ${score(P())} · ${dateTxt()}</p><div class="row"><button class="btn ghost" data-m="look">Look at the map</button><button class="btn" data-m="new">New game</button></div>`,
     a => { if (a === "new") { clearSave(); G = null; showTitle(); } });
 }
@@ -5980,7 +5989,7 @@ $("btnNew").onclick = () => openSetup();
 $("btnHelp").onclick = () => showHelp();
 function openSetup() {
   $("title").hidden = true; $("setup").hidden = false;
-  setupState = { name: placeName(langOfRegion(RID["Lower Egypt"])), autoName: true, color: COLORS[0], start: "Lower Egypt", diff: 1, cul: "mixed" };
+  setupState = { name: placeName(langOfRegion(RID["Lower Egypt"])), autoName: true, color: COLORS[0], start: "Lower Egypt", diff: 1, cul: "mixed", mode: "stone" };
   renderSetup();
 }
 function renderSetup() {
@@ -5992,12 +6001,15 @@ function renderSetup() {
   $("sDiff").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.d === st.diff));
   $("sCul").innerHTML = Object.entries(CULTURES).map(([k, c]) => `<button class="${st.cul === k ? "on" : ""}" data-cu="${k}">${c.icon} ${c.name}</button>`).join("");
   $("sCulInfo").textContent = CULTURES[st.cul].d;
+  $("sMode").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mo === st.mode));
+  $("sModeInfo").textContent = st.mode === "stone" ? "Play the Stone Age only: the game ends when your people enter the Bronze Age, with a summary of how you did." : "Play on through every age.";
   G.setup = true; sel = ri; centerRegion(ri, Math.max(minK() * 2.2, 2.5));
 }
 $("sName").oninput = e => { setupState.name = e.target.value.slice(0, 18); setupState.autoName = false; };
 $("sColors").onclick = e => { const b = e.target.closest("[data-c]"); if (b) { setupState.color = b.dataset.c; renderSetup(); } };
 $("sStarts").onclick = e => { const b = e.target.closest("[data-s]"); if (b) { setupState.start = b.dataset.s; if (setupState.autoName) setupState.name = placeName(langOfRegion(RID[b.dataset.s])); renderSetup(); } };
 $("sCul").onclick = e => { const b = e.target.closest("[data-cu]"); if (b) { setupState.cul = b.dataset.cu; renderSetup(); } };
+$("sMode").onclick = e => { const b = e.target.closest("[data-mo]"); if (b) { setupState.mode = b.dataset.mo; renderSetup(); } };
 $("sDiff").onclick = e => { const b = e.target.closest("[data-d]"); if (b) { setupState.diff = +b.dataset.d; renderSetup(); } };
 $("sRandomName").onclick = () => { setupState.name = placeName(langOfRegion(RID[setupState.start])); setupState.autoName = true; renderSetup(); };
 function setupPick(ri) { if (W.regions[ri].lon < -30) { toast("Your people can't start in the Americas."); return; } setupState.start = W.regions[ri].n; if (setupState.autoName) setupState.name = placeName(langOfRegion(ri)); renderSetup(); }
@@ -6005,7 +6017,7 @@ $("sBack").onclick = () => { $("setup").hidden = true; G.setup = false; sel = -1
 $("sGo").onclick = () => {
   const st = setupState; const name = (st.name || "").trim() || placeName(langOfRegion(RID[st.start]));
   $("setup").hidden = true; G = null;
-  newGame({ name: name.replace(/^\w/, c => c.toUpperCase()), color: st.color, start: st.start, diff: st.diff, cul: st.cul });
+  newGame({ name: name.replace(/^\w/, c => c.toUpperCase()), color: st.color, start: st.start, diff: st.diff, cul: st.cul, stone: st.mode === "stone" });
   G.lastReport = []; saveSoon();
   startPlaying(true);
 };

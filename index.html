@@ -277,14 +277,14 @@ details.card.pcol[open] > summary { margin-bottom: 8px; }
 .sw.pick { width: 34px; height: 34px; border-radius: 10px; border-width: 2.5px; }
 .sw.pick.on { outline: 3px solid var(--ink); outline-offset: 2px; }
 #sStarts { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
-#sStarts button, #sDiff button { flex-shrink: 0; border: 2.5px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 7px 10px; font-weight: 800; font-size: 13px; text-transform: none; letter-spacing: 0; }
-#sStarts button.on, #sDiff button.on { background: var(--ink); color: #fff; }
-#sDiff { display: flex; gap: 6px; }
+#sStarts button, #sDiff button, #sMode button { flex-shrink: 0; border: 2.5px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 7px 10px; font-weight: 800; font-size: 13px; text-transform: none; letter-spacing: 0; }
+#sStarts button.on, #sDiff button.on, #sMode button.on { background: var(--ink); color: #fff; }
+#sDiff, #sMode { display: flex; gap: 6px; }
 .chiprow { display: flex; flex-wrap: wrap; gap: 6px; }
 .chiprow button { border: 2.5px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 6px 9px; font-weight: 800; font-size: 13px; text-transform: none; letter-spacing: 0; }
 .chiprow button.on { background: var(--ink); color: #fff; }
 .culinfo { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 700; }
-#sDiff button { flex: 1; }
+#sDiff button, #sMode button { flex: 1; }
 #sInfo { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 700; }
 .sets { display: grid; gap: 8px; }
 .set { background: var(--paper); border: 2px solid var(--line); border-radius: 14px; padding: 8px 10px; display: grid; gap: 6px; }
@@ -434,6 +434,7 @@ details.card.pcol[open] > summary { margin-bottom: 8px; }
     <div class="field">Homeland <span class="muted" style="text-transform:none;letter-spacing:0">(or tap any land on the map)</span><div id="sStarts"></div><div id="sInfo"></div></div>
     <div class="field">Culture<div id="sCul" class="chiprow"></div><div id="sCulInfo" class="culinfo"></div></div>
     <div class="field">Rivals<div id="sDiff"><button data-d="0">Gentle</button><button data-d="1">Normal</button><button data-d="2">Ruthless</button></div></div>
+    <div class="field">Mode<div id="sMode"><button data-mo="stone">Stone Age only</button><button data-mo="full">Full game</button></div><div id="sModeInfo" class="culinfo"></div></div>
     <div class="row"><button class="btn ghost" id="sBack">Back</button><button class="btn" id="sGo">Begin the Stone Age</button></div>
   </div>
 </div>
